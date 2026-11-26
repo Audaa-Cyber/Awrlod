@@ -225,3 +225,32 @@ def test_search_maps_adapter_timeout_to_gateway_timeout(monkeypatch, tmp_path):
 async def _raise_timeout(awaitable):
     awaitable.cancel()
     raise TimeoutError()
+
+
+def test_search_enforces_daily_quota_before_calling_adapter(monkeypatch):
+    from app.adapters.registry import adapter_registry
+
+    class DeniedQuota:
+        def consume_search(self, ip_address, browser_token):
+            assert ip_address
+            assert browser_token == "browser-token-0000001"
+            return type("Result", (), {
+                "allowed": False, "used": 20, "limit": 20, "remaining": 0
+            })()
+
+    class NeverCalledAdapter:
+        async def get_metadata(self, canonical_url):
+            raise AssertionError("Quota must reject before provider call")
+
+        async def get_formats(self, canonical_url):
+            raise AssertionError("Quota must reject before provider call")
+
+    monkeypatch.setattr("app.main.QuotaService.from_environment", lambda: DeniedQuota())
+    monkeypatch.setattr(adapter_registry, "get", lambda platform_id: NeverCalledAdapter())
+    response = client.post(
+        "/api/v1/search",
+        json={"url": "https://youtu.be/dQw4w9WgXcQ"},
+        headers={"X-Awrlod-Client-Token": "browser-token-0000001"},
+    )
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "86400"
