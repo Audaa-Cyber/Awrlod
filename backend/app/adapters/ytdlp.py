@@ -16,6 +16,7 @@ import signal
 import sys
 import tempfile
 import time
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -384,6 +385,15 @@ def register_enabled_ytdlp_adapters() -> tuple[str, ...]:
     unknown = configured.difference(_EXTRACTOR_ALIASES)
     if unknown:
         raise ValueError("Unknown yt-dlp platform IDs: " + ", ".join(sorted(unknown)))
+    if "youtube" in configured and os.getenv("AWRLOD_YOUTUBE_WRITTEN_APPROVAL", "").strip().lower() != "true":
+        configured.remove("youtube")
+        warnings.warn(
+            "YouTube yt-dlp integration remains disabled. Set "
+            "AWRLOD_YOUTUBE_WRITTEN_APPROVAL=true only after obtaining prior "
+            "written approval for this download service.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
     registered: list[str] = []
     for platform_id in sorted(configured):
         if not adapter_registry.is_available(platform_id):
