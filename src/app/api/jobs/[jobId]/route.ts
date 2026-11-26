@@ -19,7 +19,7 @@ export async function GET(
   const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   try {
     const upstream = await fetch(
-      new URL(`/api/v1/jobs/${encodeURIComponent(jobId)}`, backendOrigin),
+      new URL(\`/api/v1/jobs/\${encodeURIComponent(jobId)}\`, backendOrigin),
       {
         headers: { "X-Awrlod-Client-Token": clientToken },
         cache: "no-store",
@@ -27,14 +27,13 @@ export async function GET(
       },
     );
     const payload: unknown = await upstream.json().catch(() => ({ detail: "The Awrlod API returned an invalid response." }));
-    if (
-      upstream.ok &&
-      typeof payload === "object" && payload !== null &&
-      "download_url" in payload && typeof payload.download_url === "string"
-    ) {
-      const token = payload.download_url.split("/").pop() || "";
-      if (/^[0-9a-f-]{36}\\.\\d+\\.[a-f0-9]{64}$/.test(token)) {
-        payload.download_url = `/api/deliver/${token}`;
+    if (upstream.ok && typeof payload === "object" && payload !== null) {
+      const data = payload as { download_url?: unknown };
+      if (typeof data.download_url === "string") {
+        const token = data.download_url.split("/").pop() || "";
+        if (/^[0-9a-f-]{36}\.\d+\.[a-f0-9]{64}$/.test(token)) {
+          data.download_url = \`/api/deliver/\${token}\`;
+        }
       }
     }
     return NextResponse.json(payload, {
