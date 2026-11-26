@@ -101,7 +101,10 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
     if not isinstance(items, list) or not 1 <= len(items) <= 8:
         raise ValueError("bulk_job_item_count_invalid")
     max_total = int(os.getenv("AWRLOD_MAX_BULK_DOWNLOAD_BYTES", str(2 * 1024 * 1024 * 1024)))
-    deadline = time.monotonic() + int(os.getenv("AWRLOD_MAX_BULK_JOB_SECONDS", "3600"))
+    max_job_seconds = int(os.getenv("AWRLOD_MAX_BULK_JOB_SECONDS", "3600"))
+    if max_total < len(items) or max_bytes <= 0 or max_job_seconds <= 0:
+        raise ValueError("bulk_limits_invalid")
+    deadline = time.monotonic() + max_job_seconds
     concurrency = max(1, min(3, int(os.getenv("AWRLOD_BULK_CONCURRENCY", "2"))))
     semaphore = asyncio.Semaphore(concurrency)
     progress_values = [0] * len(items)
@@ -126,7 +129,6 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
                     async def report_item_progress(percent: int) -> None:
                         async with progress_lock:
                             progress_values[index] = max(0, min(99, int(percent)))
-                            aggregate = min(99, int(sum(progress_values) / len(progress_values)))
                             await asyncio.to_thread(store.update_bulk_progress, claimed.id, worker_id, progress_values, now=time.time())
                     size, _content_type, raw_name = await asyncio.wait_for(
                         native_downloader(str(item["url"]), str(item["format_id"]), item_target, item_limit, min(max_seconds, remaining_seconds), progress_callback=report_item_progress),
