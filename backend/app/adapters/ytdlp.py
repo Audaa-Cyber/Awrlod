@@ -1,0 +1,375 @@
+"""yt-dlp-backed extraction for explicitly enabled, authorized public videos.
+
+No browser cookies, credentials, proxy rotation, geo bypass, or anti-bot bypass
+are accepted. Provider availability remains an explicit deployment decision.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import mimetypes
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+from app.adapters.base import DownloadAsset, MediaFormat, PlatformAdapter, VideoMetadata
+
+_FORMAT_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_TOKEN_RE = re.compile(r"^yd1_[A-Za-z0-9_-]{1,120}$")
+_EXTRACTOR_ALIASES = {
+    "youtube": {"youtube"},
+    "tiktok": {"tiktok"},
+    "instagram": {"instagram"},
+    "facebook": {"facebook"},
+    "x": {"twitter", "x"},
+}
+
+
+def _number(value: Any) -> int | None:
+    try:
+        result = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if result > 0 else None
+
+
+def _format_token(video_id: str, audio_id: str | None) -> str:
+    if not _FORMAT_ID_RE.fullmatch(video_id):
+        raise ValueError("unsupported_format_id")
+    if audio_id is not None and not _FORMAT_ID_RE.fullmatch(audio_id):
+        raise ValueError("unsupported_format_id")
+    payload = json.dumps([video_id, audio_id], separators=(",", ":")).encode()
+    token = "yd1_" + base64.urlsafe_b64encode(payload).decode().rstrip("=")
+    if len(token) > 128:
+        raise ValueError("unsupported_format_id")
+    return token
+
+
+def _decode_format_token(token: str) -> tuple[str, str | None]:
+    if not _TOKEN_RE.fullmatch(token):
+        raise ValueError("invalid_format")
+    encoded = token[4:]
+    try:
+        raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+        value = json.loads(raw)
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("invalid_format") from exc
+    if (
+        not isinstance(value, list) or len(value) != 2
+        or not isinstance(value[0], str)
+        or (value[1] is not None and not isinstance(value[1], str))
+        or not _FORMAT_ID_RE.fullmatch(value[0])
+        or (value[1] is not None and not _FORMAT_ID_RE.fullmatch(value[1]))
+    ):
+        raise ValueError("invalid_format")
+    return value[0], value[1]
+
+
+class YtDlpAdapter(PlatformAdapter):
+    """One yt-dlp instance bound to one allow-listed platform."""
+
+    def __init__(self, platform_id: str) -> None:
+        if platform_id not in _EXTRACTOR_ALIASES:
+            raise ValueError("Unsupported yt-dlp platform.")
+        self.platform_id = platform_id
+        self.display_name = platform_id
+        self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._cache_lock = asyncio.Lock()
+        self._cache_ttl = 45
+
+    @staticmethod
+    def _ydl_options() -> dict[str, Any]:
+        return {
+            "quiet": True,
+            "no_warnings": True,
+            "no_color": True,
+            "ignoreconfig": True,
+            "noplaylist": True,
+            "extract_flat": False,
+            "skip_download": True,
+            "cachedir": False,
+            "socket_timeout": 12,
+            "retries": 1,
+            "fragment_retries": 1,
+            "extractor_retries": 1,
+            "geo_bypass": False,
+            "ignoreerrors": False,
+        }
+
+    def _extract_sync(self, url: str) -> dict[str, Any]:
+        try:
+            import yt_dlp
+        except ImportError as exc:
+            raise RuntimeError("yt_dlp_not_installed") from exc
+
+        with yt_dlp.YoutubeDL(self._ydl_options()) as ydl:
+            info = ydl.extract_info(url, download=False)
+        if not isinstance(info, dict) or info.get("_type") in {"playlist", "multi_video"}:
+            raise ValueError("single_video_required")
+        entries = info.get("entries")
+        if entries:
+            raise ValueError("single_video_required")
+        extractor = str(info.get("extractor_key") or info.get("extractor") or "").lower()
+        if extractor not in _EXTRACTOR_ALIASES[self.platform_id]:
+            raise ValueError("provider_mismatch")
+        return info
+
+    async def _get_info(self, url: str) -> dict[str, Any]:
+        cached = self._cache.get(url)
+        now = time.monotonic()
+        if cached and now - cached[0] < self._cache_ttl:
+            return cached[1]
+        async with self._cache_lock:
+            cached = self._cache.get(url)
+            now = time.monotonic()
+            if cached and now - cached[0] < self._cache_ttl:
+                return cached[1]
+            info = await asyncio.to_thread(self._extract_sync, url)
+            self._cache[url] = (time.monotonic(), info)
+            if len(self._cache) > 32:
+                oldest = sorted(self._cache, key=lambda key: self._cache[key][0])[:16]
+                for key in oldest:
+                    self._cache.pop(key, None)
+            return info
+
+    @staticmethod
+    def _build_formats(info: dict[str, Any]) -> list[tuple[MediaFormat, str, str | None]]:
+        raw_formats = info.get("formats")
+        if not isinstance(raw_formats, list):
+            raw_formats = []
+        formats = [
+            item for item in raw_formats
+            if isinstance(item, dict) and not item.get("has_drm")
+        ]
+        audio_formats = [
+            item for item in formats
+            if item.get("vcodec") == "none"
+            and item.get("acodec") not in (None, "none")
+            and isinstance(item.get("format_id"), str)
+            and _FORMAT_ID_RE.fullmatch(item["format_id"])
+        ]
+        best_audio = max(
+            audio_formats,
+            key=lambda item: float(item.get("abr") or item.get("tbr") or 0),
+            default=None,
+        )
+        ffmpeg_available = bool(shutil.which(os.getenv("AWRLOD_FFMPEG_BINARY", "ffmpeg")))
+        selected: dict[tuple[int | None, str], tuple[MediaFormat, str, str | None, float]] = {}
+
+        for video in formats:
+            video_id = video.get("format_id")
+            if not isinstance(video_id, str) or not _FORMAT_ID_RE.fullmatch(video_id):
+                continue
+            if video.get("vcodec") in (None, "none"):
+                continue
+            audio_id: str | None = None
+            audio_codec = video.get("acodec")
+            audio_size = None
+            if audio_codec in (None, "none"):
+                if best_audio is None or not ffmpeg_available:
+                    continue
+                audio_id = best_audio["format_id"]
+                audio_codec = best_audio.get("acodec")
+                audio_size = _number(best_audio.get("filesize")) or _number(best_audio.get("filesize_approx"))
+            height = _number(video.get("height"))
+            width = _number(video.get("width"))
+            ext = str(video.get("ext") or "mkv").lower()
+            if not re.fullmatch(r"[a-z0-9]{1,8}", ext):
+                ext = "mkv"
+            token = _format_token(video_id, audio_id)
+            video_size = _number(video.get("filesize")) or _number(video.get("filesize_approx"))
+            total_size = video_size + audio_size if video_size is not None and audio_size is not None else video_size
+            media_format = MediaFormat(
+                format_id=token,
+                container=ext,
+                video_codec=str(video.get("vcodec") or "") or None,
+                audio_codec=str(audio_codec or "") or None,
+                width=width,
+                height=height,
+                bitrate_kbps=_number(video.get("tbr")) or _number(video.get("vbr")),
+                file_size_bytes=total_size,
+                has_video=True,
+                has_audio=True,
+            )
+            score = float(video.get("tbr") or video.get("vbr") or 0)
+            if audio_id:
+                score += float(best_audio.get("abr") or best_audio.get("tbr") or 0)
+            key = (height, ext)
+            current = selected.get(key)
+            if current is None or score > current[3]:
+                selected[key] = (media_format, video_id, audio_id, score)
+
+        result = [item[:3] for item in selected.values()]
+        result.sort(
+            key=lambda item: (
+                item[0].height or 0,
+                item[0].bitrate_kbps or 0,
+                item[0].container == "mp4",
+            ),
+            reverse=True,
+        )
+        return result
+
+    async def get_metadata(self, canonical_url: str) -> VideoMetadata:
+        info = await self._get_info(canonical_url)
+        source_id = str(info.get("id") or "")
+        title = str(info.get("title") or "").strip()
+        if not source_id or not title:
+            raise ValueError("metadata_incomplete")
+        duration = _number(info.get("duration"))
+        thumbnail = info.get("thumbnail")
+        if not isinstance(thumbnail, str) or not thumbnail.startswith(("https://", "http://")):
+            thumbnail = None
+        creator = info.get("uploader") or info.get("channel")
+        return VideoMetadata(
+            platform=self.platform_id,
+            source_id=source_id[:256],
+            title=title[:1000],
+            thumbnail_url=thumbnail,
+            duration_seconds=duration,
+            creator_name=str(creator)[:256] if creator else None,
+        )
+
+    async def get_formats(self, canonical_url: str) -> list[MediaFormat]:
+        info = await self._get_info(canonical_url)
+        return [item[0] for item in self._build_formats(info)]
+
+    async def create_download_asset(self, canonical_url: str, format_id: str) -> DownloadAsset:
+        # yt-dlp downloads and merges into a private job file; it does not expose a
+        # reusable CDN URL because provider URLs can be signed and IP-bound.
+        raise NotImplementedError("Use download_to_file for yt-dlp jobs.")
+
+    async def download_to_file(
+        self,
+        canonical_url: str,
+        format_id: str,
+        target: Path,
+        max_bytes: int,
+        max_seconds: int,
+    ) -> tuple[int, str, str]:
+        info = await self._get_info(canonical_url)
+        choices = self._build_formats(info)
+        selected = next((item for item in choices if item[0].format_id == format_id), None)
+        if selected is None:
+            raise ValueError("format_no_longer_available")
+        _media_format, video_id, audio_id = selected
+        selector = video_id + (f"+{audio_id}" if audio_id else "")
+
+        if audio_id and not shutil.which(os.getenv("AWRLOD_FFMPEG_BINARY", "ffmpeg")):
+            raise ValueError("ffmpeg_unavailable")
+
+        workdir = Path(tempfile.mkdtemp(prefix=f"{target.stem}-", dir=target.parent))
+        output_template = str(workdir / "%(id)s.%(ext)s")
+        command = [
+            sys.executable, "-m", "yt_dlp",
+            "--ignore-config",
+            "--no-playlist",
+            "--no-warnings",
+            "--quiet",
+            "--no-progress",
+            "--no-cache-dir",
+            "--no-overwrites",
+            "--no-continue",
+            "--socket-timeout", "12",
+            "--retries", "1",
+            "--fragment-retries", "1",
+            "--extractor-retries", "1",
+            "--max-filesize", str(max_bytes),
+            "--format", selector,
+            "--merge-output-format", "mkv",
+            "--output", output_template,
+        ]
+        ffmpeg_binary = os.getenv("AWRLOD_FFMPEG_BINARY", "").strip()
+        if ffmpeg_binary:
+            command.extend(["--ffmpeg-location", ffmpeg_binary])
+        command.append(canonical_url)
+
+        environment = os.environ.copy()
+        for key in (
+            "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT",
+            "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+            "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+        ):
+            environment.pop(key, None)
+        environment["PYTHONNOUSERSITE"] = "1"
+
+        process = None
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *command,
+                cwd=str(workdir),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+                env=environment,
+                start_new_session=(os.name != "nt"),
+            )
+            try:
+                _stdout, stderr = await asyncio.wait_for(
+                    process.communicate(), timeout=max_seconds
+                )
+            except TimeoutError as exc:
+                process.kill()
+                await process.communicate()
+                raise ValueError("download_timed_out") from exc
+            if process.returncode != 0:
+                message = (stderr or b"").decode("utf-8", errors="replace").lower()
+                if "ffmpeg" in message:
+                    raise ValueError("ffmpeg_processing_failed")
+                if "too large" in message or "max-filesize" in message:
+                    raise ValueError("media_file_too_large")
+                raise ValueError("provider_download_failed")
+
+            outputs = [
+                item for item in workdir.iterdir()
+                if item.is_file() and not item.is_symlink()
+                and not item.name.endswith((".part", ".ytdl", ".temp"))
+            ]
+            if len(outputs) != 1:
+                raise ValueError("download_output_invalid")
+            output = outputs[0]
+            size = output.stat().st_size
+            if size <= 0:
+                raise ValueError("empty_media_file")
+            if size > max_bytes:
+                raise ValueError("media_file_too_large")
+            filename = output.name
+            content_type = mimetypes.guess_type(filename)[0] or (
+                "video/x-matroska" if output.suffix.lower() == ".mkv"
+                else "application/octet-stream"
+            )
+            output.replace(target)
+            return size, content_type, filename
+        finally:
+            if process is not None and process.returncode is None:
+                process.kill()
+                await process.communicate()
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    async def close(self) -> None:
+        self._cache.clear()
+
+
+def register_enabled_ytdlp_adapters() -> tuple[str, ...]:
+    """Register only platform IDs explicitly enabled by the deployment."""
+    from app.adapters.registry import adapter_registry
+
+    configured = {
+        item.strip().lower()
+        for item in os.getenv("AWRLOD_YTDLP_ENABLED_PLATFORMS", "").split(",")
+        if item.strip()
+    }
+    unknown = configured.difference(_EXTRACTOR_ALIASES)
+    if unknown:
+        raise ValueError("Unknown yt-dlp platform IDs: " + ", ".join(sorted(unknown)))
+    registered: list[str] = []
+    for platform_id in sorted(configured):
+        if not adapter_registry.is_available(platform_id):
+            adapter_registry.register(YtDlpAdapter(platform_id))
+        registered.append(platform_id)
+    return tuple(registered)
