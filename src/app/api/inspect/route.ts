@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "Enter a video URL up to 2,048 characters long." }, { status: 422 });
   }
 
-  const backendOrigin = process.env.AWRLOD_API_URL || "http://127.0.0.1:8000";
+  const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
 
   try {
     const backendUrl = new URL("/api/v1/inspect", backendOrigin);
@@ -43,9 +43,16 @@ export async function POST(request: NextRequest) {
       status: upstream.status,
       headers: { "Cache-Control": "no-store" },
     });
-  } catch {
+  } catch (error) {
+    console.error(
+      "[Awrlod] Backend inspect request failed:",
+      error instanceof Error ? error.message : "Unknown connection error",
+    );
     return NextResponse.json(
-      { detail: "Awrlod’s API is unavailable. Start the backend and try again." },
+      {
+        detail:
+          "The Next.js server could not connect to the Awrlod backend. Check AWRLOD_API_URL in .env.local, confirm the backend is listening on port 8000, and restart Next.js.",
+      },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
