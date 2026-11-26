@@ -8,5 +8,9 @@ coverage/
 .env.*
 !.env.example
 *.log
+*.py[cod]
+__pycache__/
+.pytest_cache/
+backend/.venv/
 .DS_Store
 .vercel/
