@@ -86,6 +86,7 @@ Define the functional and nonfunctional requirements for Awrlod, a public respon
 - BR-011: All five platforms remain visible in the interface.
 - BR-012: Unavailable integrations display a clear unavailable state.
 - BR-013: Analytics contain aggregate metrics, not individual browsing histories.
+- BR-014: Aggregate analytics use daily counters only and never persist raw IP addresses, browser tokens, job IDs, submitted URLs, or provider video IDs. Page-load counts are not represented as unique people.
 
 ## 6. Quota identity
 
