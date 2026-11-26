@@ -115,7 +115,12 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
             now=time.time(),
         )
         if completed:
-            await asyncio.to_thread(quota_service.complete_download, claimed.quota_reservation_id)
+            # Keep a completed file if the separate quota ledger is temporarily unavailable.
+            # The reservation expires automatically; the job itself remains deliverable.
+            try:
+                await asyncio.to_thread(quota_service.complete_download, claimed.quota_reservation_id)
+            except Exception:
+                pass
         else:
             final_path.unlink(missing_ok=True)
             store.fail(claimed.id, worker_id, "lease_lost", now=time.time())
@@ -125,7 +130,10 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
         code = str(exc) if isinstance(exc, ValueError) else "worker_processing_failed"
         store.fail(claimed.id, worker_id, code, now=time.time())
         if store.get_status(claimed.id) == "failed":
-            await asyncio.to_thread(quota_service.release_download, claimed.quota_reservation_id)
+            try:
+                await asyncio.to_thread(quota_service.release_download, claimed.quota_reservation_id)
+            except Exception:
+                pass
     finally:
         stop_heartbeat.set()
         heartbeat_task.cancel()
@@ -143,7 +151,11 @@ def cleanup_expired_files(store: JobStore, quota_service: QuotaService) -> int:
             if path.parent == root and path.is_file() and not path.is_symlink():
                 path.unlink(missing_ok=True)
                 removed += 1
-        quota_service.release_download(reservation_id)
+        try:
+            quota_service.release_download(reservation_id)
+        except Exception:
+            # The expired job remains in the database and cleanup will retry.
+            continue
     return removed
 
 
@@ -157,7 +169,10 @@ async def run_worker() -> None:
         if time.time() - last_cleanup >= 30:
             await asyncio.to_thread(cleanup_expired_files, store, quota_service)
             last_cleanup = time.time()
-        did_work = await process_one(store, worker_id, quota_service)
+        try:
+            did_work = await process_one(store, worker_id, quota_service)
+        except Exception:
+            did_work = False
         if not did_work:
             await asyncio.sleep(poll_seconds)
 
