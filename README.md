@@ -25,13 +25,15 @@ Implemented:
 - Platform availability is derived from the registered adapter set, not hard-coded status labels.
 - API request bodies are capped at 16 KiB, including streamed requests without a declared content length.
 - API responses receive no-store and defensive browser security headers.
-- Adapter-backed metadata and format discovery endpoint with response validation and a 15-second timeout (no provider adapter is enabled by default).\n- Automated tests cover URL validation, registry behavior, request limits, response headers, and metadata discovery behavior.
+- Adapter-backed metadata and format discovery endpoint with response validation and a 15-second timeout (no provider adapter is enabled by default).
+- HMAC-pseudonymized daily quota ledger: 20 searches and 10 unique download reservations per identity/day, with duplicate protection and failed-download release.
+- Automated tests cover URL validation, registry behavior, request limits, response headers, metadata discovery, and quota transactions.
 
 Not implemented yet:
 - Provider-specific OAuth/API clients and verified platform permissions.
 - Concrete provider clients and live metadata retrieval (the adapter-backed API contract exists, but no provider adapter is enabled).
 - Download job orchestration and media transfer.
-- Distributed quotas, durable job state, worker isolation, FFmpeg processing, and temporary object storage.
+- Shared multi-node quota storage, durable processing jobs, worker isolation, FFmpeg processing, and temporary object storage.
 - Production analytics, monitoring, and deployment.
 
 Do not treat the current app as a functioning video downloader. No submitted URL is fetched by the current backend.
