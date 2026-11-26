@@ -15,10 +15,12 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.adapters.registry import adapter_registry
+from app.adapters.ytdlp import register_enabled_ytdlp_adapters
 from app.jobs import JobStore
 from app.quotas import QuotaService
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+register_enabled_ytdlp_adapters()
 
 _FILENAME_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
