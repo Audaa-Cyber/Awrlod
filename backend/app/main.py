@@ -76,6 +76,14 @@ def _record_metric(metric: str, platform: str = "all", dimension: str = "", valu
         MetricsService.from_environment().record(metric, platform, dimension, value=value)
     except Exception:
         return
+def _finish_delivery(path: Path, size_bytes: int) -> None:
+    """Count delivered bytes after the response finishes, then delete the temporary file."""
+    try:
+        _record_metric("download_bytes", "all", "delivered", value=size_bytes)
+    finally:
+        path.unlink(missing_ok=True)
+
+
 def resolve_client_ip(request: Request) -> str:
     """Use forwarded client IP only when the direct peer is explicitly trusted."""
     peer = request.client.host if request.client else ""
@@ -464,5 +472,5 @@ async def deliver_download(token: str) -> FileResponse:
         media_type=content_type,
         filename=filename,
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
-        background=BackgroundTask(file_path.unlink, missing_ok=True),
+        background=BackgroundTask(_finish_delivery, file_path, _size),
     )
