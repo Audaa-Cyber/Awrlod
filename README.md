@@ -106,6 +106,7 @@ The site can prepare the verification meta tag and sitemap, but ownership verifi
 ## Project documents
 - [SEO and GEO content standards](docs/seo-geo-content-standards.md)
 
+- [Admin console and analytics](docs/admin-console.md)
 - [Architecture](docs/architecture.md)
 - [Single-node deployment](docs/deployment.md)
 - [API contract](docs/api-contract.md)
