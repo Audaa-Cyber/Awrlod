@@ -724,8 +724,8 @@
 }
 .hero-platforms:hover .hero-platform{animation-play-state:running}
 @media(prefers-reduced-motion:reduce){
-  .hero-platform{animation:none!important;transform:translate3d(0,-50%,0)}
-  .hero-platform:nth-child(n+2){display:none}
+  .hero-platform-track{display:flex;align-items:center;justify-content:space-around;gap:24px}
+  .hero-platform{position:static;animation:none!important;transform:none}
 }
 
 /* Keep the footer focused: brand, primary anchors, and essential information. */
