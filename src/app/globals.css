@@ -32,3 +32,49 @@
   .mobile-menu{width:36px;height:36px;min-width:36px;border:1px solid var(--line-strong);border-radius:50%;background:transparent;box-shadow:none}
   .mobile-menu:hover{background:transparent}
 }
+
+/* Keep FAQ separators; remove decorative dividers elsewhere. */
+.benefits,.benefit,.platform-list,.platform-row,.steps-grid,.step,.format-grid,.format-item,.privacy-band{
+  border:0!important;
+  border-top:0!important;
+  border-right:0!important;
+  border-bottom:0!important;
+  border-left:0!important;
+}
+@media(max-width:600px){
+  /* Three bars only: no circle, border, or button background. */
+  .mobile-menu{
+    width:36px!important;
+    height:36px!important;
+    min-width:36px!important;
+    border:0!important;
+    border-radius:0!important;
+    background:transparent!important;
+    box-shadow:none!important;
+  }
+  .mobile-menu:hover{background:transparent!important}
+  /* The opened menu is a readable floating card, separate from the icon. */
+  .main-nav{
+    display:none;
+    position:absolute;
+    z-index:20;
+    top:58px;
+    left:auto;
+    right:0;
+    width:min(280px,calc(100vw - 36px));
+    padding:8px!important;
+    border:1px solid var(--line-strong)!important;
+    border-radius:12px!important;
+    background:var(--surface)!important;
+    box-shadow:var(--shadow)!important;
+  }
+  .main-nav.nav-open{display:grid;gap:2px}
+  .main-nav a{
+    display:block;
+    padding:13px 12px;
+    border-radius:7px;
+    color:var(--text);
+  }
+  .main-nav a+a{border:0!important}
+  .main-nav a:hover{background:var(--surface-2);color:var(--text)}
+}
