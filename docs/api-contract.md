@@ -59,7 +59,7 @@ Requires the same `X-Awrlod-Client-Token` browser session that created the job. 
 
 States: `queued`, `processing`, `completed`, `failed`, `expired`.
 
-While processing, `progress_percent` is present only when the downloader has an actual total byte count. Bulk jobs also return `progress_items`, one percentage per video. When completed, the response includes a five-minute `download_url` and file metadata. The signed URL expires no later than the job's one-hour expiry.
+While processing, single jobs keep `progress_percent` at zero until yt-dlp reports a usable total byte count. Bulk jobs return `progress_items`, one percentage per video; the API does not invent a batch-wide percentage. When completed, the response includes a short-lived `download_url` and file metadata. The signed URL never outlives the job (one hour for single jobs, two hours for batch jobs).
 
 ## GET /downloads/{signed_token}
 
