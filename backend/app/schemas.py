@@ -62,6 +62,8 @@ class VideoMetadataResponse(BaseModel):
     thumbnail_url: HttpUrl | None = None
     duration_seconds: int | None = Field(default=None, ge=0)
     creator_name: str | None = Field(default=None, max_length=256)
+    thumbnail_width: int | None = Field(default=None, gt=0)
+    thumbnail_height: int | None = Field(default=None, gt=0)
 
 
 class SearchResponse(BaseModel):
