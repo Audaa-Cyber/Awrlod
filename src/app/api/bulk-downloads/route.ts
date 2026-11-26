@@ -20,8 +20,8 @@ export async function POST(request: NextRequest) {
   const existingToken = request.cookies.get("awrlod_client")?.value || "";
   const clientToken = /^[A-Za-z0-9_-]{16,128}$/.test(existingToken) ? existingToken : randomBytes(24).toString("hex");
   const headers: Record<string, string> = { "Content-Type": "application/json", "X-Awrlod-Client-Token": clientToken };
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor && forwardedFor.length <= 256) headers["X-Forwarded-For"] = forwardedFor;
+  const clientIp = request.headers.get("x-real-ip");
+  if (clientIp && clientIp.length <= 64) headers["X-Real-IP"] = clientIp;
   try {
     const upstream = await fetch(new URL("/api/v1/bulk-downloads", backendOrigin), {
       method: "POST",
