@@ -127,7 +127,7 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
                         async with progress_lock:
                             progress_values[index] = max(0, min(99, int(percent)))
                             aggregate = min(99, int(sum(progress_values) / len(progress_values)))
-                            await asyncio.to_thread(store.update_progress, claimed.id, worker_id, aggregate, now=time.time())
+                            await asyncio.to_thread(store.update_bulk_progress, claimed.id, worker_id, progress_values, now=time.time())
                     size, _content_type, raw_name = await asyncio.wait_for(
                         native_downloader(str(item["url"]), str(item["format_id"]), item_target, item_limit, min(max_seconds, remaining_seconds), progress_callback=report_item_progress),
                         timeout=min(max_seconds + 30, remaining_seconds + 30),
