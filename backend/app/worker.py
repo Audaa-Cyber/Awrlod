@@ -35,6 +35,13 @@ def _record_metric(metric: str, platform: str = "all", dimension: str = "", valu
         return
 
 
+def _record_heartbeat(worker_id: str) -> None:
+    try:
+        MetricsService.from_environment().heartbeat(worker_id)
+    except Exception:
+        return
+
+
 def _allowed_media_hosts() -> set[str]:
     return {host.strip().lower().rstrip(".") for host in os.getenv("AWRLOD_MEDIA_HOSTS", "").split(",") if host.strip()}
 
@@ -347,7 +354,11 @@ async def run_worker() -> None:
     worker_id = os.getenv("AWRLOD_WORKER_ID", f"worker-{os.getpid()}")
     poll_seconds = float(os.getenv("AWRLOD_WORKER_POLL_SECONDS", "2"))
     last_cleanup = 0.0
+    last_heartbeat = 0.0
     while True:
+        if time.time() - last_heartbeat >= 15:
+            await asyncio.to_thread(_record_heartbeat, worker_id)
+            last_heartbeat = time.time()
         if time.time() - last_cleanup >= 30:
             await asyncio.to_thread(cleanup_expired_files, store, quota_service)
             last_cleanup = time.time()
