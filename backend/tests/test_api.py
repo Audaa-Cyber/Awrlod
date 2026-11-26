@@ -383,6 +383,7 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
     assert delivered.status_code == 200
     assert delivered.content == b"authorized video bytes"
     assert "attachment" in delivered.headers["content-disposition"]
+    assert not file_path.exists()
 
 
 def test_bulk_download_queues_one_job_and_reserves_each_video(monkeypatch, tmp_path):
