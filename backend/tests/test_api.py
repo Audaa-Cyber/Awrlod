@@ -118,7 +118,7 @@ def test_search_returns_unavailable_when_no_adapter_is_registered():
     assert "not have an enabled" in response.json()["detail"]
 
 
-def test_search_returns_metadata_and_only_adapter_formats(monkeypatch):
+def test_search_returns_metadata_and_only_adapter_formats(monkeypatch, tmp_path):
     from app.adapters.base import MediaFormat, VideoMetadata
     from app.adapters.registry import adapter_registry
 
@@ -158,6 +158,8 @@ def test_search_returns_metadata_and_only_adapter_formats(monkeypatch):
         async def close(self):
             return None
 
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quota.sqlite3"))
     monkeypatch.setattr(adapter_registry, "get", lambda platform_id: FakeAdapter())
     response = client.post(
         "/api/v1/search",
@@ -171,7 +173,7 @@ def test_search_returns_metadata_and_only_adapter_formats(monkeypatch):
     assert payload["formats"][0]["format_id"] == "video-1080"
 
 
-def test_search_rejects_adapter_platform_mismatch(monkeypatch):
+def test_search_rejects_adapter_platform_mismatch(monkeypatch, tmp_path):
     from app.adapters.base import VideoMetadata
     from app.adapters.registry import adapter_registry
 
@@ -188,6 +190,8 @@ def test_search_rejects_adapter_platform_mismatch(monkeypatch):
         async def get_formats(self, canonical_url):
             return []
 
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quota.sqlite3"))
     monkeypatch.setattr(adapter_registry, "get", lambda platform_id: FakeAdapter())
     response = client.post(
         "/api/v1/search",
@@ -197,7 +201,7 @@ def test_search_rejects_adapter_platform_mismatch(monkeypatch):
     assert "mismatched" in response.json()["detail"]
 
 
-def test_search_maps_adapter_timeout_to_gateway_timeout(monkeypatch):
+def test_search_maps_adapter_timeout_to_gateway_timeout(monkeypatch, tmp_path):
     from app.adapters.registry import adapter_registry
 
     class SlowAdapter:
@@ -207,6 +211,8 @@ def test_search_maps_adapter_timeout_to_gateway_timeout(monkeypatch):
         async def get_formats(self, canonical_url):
             await asyncio.sleep(0.05)
 
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quota.sqlite3"))
     monkeypatch.setattr(adapter_registry, "get", lambda platform_id: SlowAdapter())
     monkeypatch.setattr("app.main.asyncio.wait_for", lambda awaitable, timeout: _raise_timeout(awaitable))
     response = client.post(
