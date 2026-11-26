@@ -12,6 +12,8 @@ import re
 import time
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,6 +34,8 @@ from app.schemas import (
     SearchResponse,
 )
 from app.url_validation import InvalidVideoURL, validate_video_url
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 app = FastAPI(
     title="Awrlod API",
