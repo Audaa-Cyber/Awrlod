@@ -409,7 +409,7 @@ export default function Home() {
           <div className="hero-platforms" aria-label="Supported platforms">
             <div className="hero-platform-track">
               {[0, 1].map((copy) => <div className="hero-platform-group" key={copy} aria-hidden={copy === 1}>
-                {platforms.map((item) => <span className="hero-platform" key={item.id}><PlatformIcon platform={item} /><span>{item.name}</span></span>)}
+                {platforms.map((item) => <span className="hero-platform" key={item.id} title={item.name} aria-label={copy === 0 ? item.name : undefined}><PlatformIcon platform={item} /></span>)}
               </div>)}
             </div>
           </div>
@@ -471,12 +471,7 @@ export default function Home() {
             <div className="footer-identity">
               <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
               <p>Simple video links. Clear choices.<br />No account. No clutter.</p>
-              <div className="footer-platforms" aria-label="Recognized platforms">
-                <span className="footer-platform-label">PLATFORMS</span>
-                <div className="footer-platform-icons">
-                  {platforms.map((item) => <span key={item.id} title={item.name}><PlatformIcon platform={item} /></span>)}
-                </div>
-              </div>
+              
             </div>
             <div className="footer-nav-group">
               <span className="footer-heading">EXPLORE</span>
@@ -484,33 +479,16 @@ export default function Home() {
                 <a href="#download">Video downloader</a>
                 <a href="#how-it-works">How it works</a>
                 <a href="#formats">Formats &amp; quality</a>
-                <a href="#faq">Homepage FAQ</a>
-                <Link href="/faq">All questions answered</Link>
-                <Link href="/youtube-video-downloader">YouTube video downloader</Link>
-                <Link href="/tiktok-video-downloader">TikTok video downloader</Link>
-                <Link href="/instagram-video-downloader">Instagram video downloader</Link>
-                <Link href="/facebook-video-downloader">Facebook video downloader</Link>
-                <Link href="/x-video-downloader">X video downloader</Link>
-                <Link href="/guides">Video guides</Link>
-                <Link href="/guides/video-formats-and-quality">Video formats and quality</Link>
-                <Link href="/guides/why-video-links-fail">Why a video link may not work</Link>
+                <a href="#faq">FAQ</a>
               </nav>
             </div>
             <div className="footer-nav-group">
-              <span className="footer-heading">RESOURCES</span>
-              <nav className="footer-links" aria-label="Awrlod resources">
+              <span className="footer-heading">INFO &amp; LEGAL</span>
+              <nav className="footer-links" aria-label="Information and legal">
                 <Link href="/about">About Awrlod</Link>
                 <Link href="/support">Help &amp; support</Link>
-                <Link href="/sitemap">Sitemap</Link>
-                <a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
-              </nav>
-            </div>
-            <div className="footer-nav-group">
-              <span className="footer-heading">LEGAL</span>
-              <nav className="footer-links" aria-label="Legal">
                 <Link href="/privacy">Privacy policy</Link>
                 <Link href="/terms">Terms of service</Link>
-                <a href="#privacy">Privacy-minded design</a>
               </nav>
             </div>
           </div>
