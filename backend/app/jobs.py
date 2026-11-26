@@ -10,11 +10,24 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from app.paths import backend_data_path
 
 from cryptography.fernet import Fernet, InvalidToken
 
 JobStatus = Literal["queued", "processing", "completed", "failed", "expired"]
+
+
+def backend_data_path(environment_name: str, default_relative: str) -> str:
+    """Resolve relative data paths from the backend directory, not the shell cwd."""
+    backend_root = Path(__file__).resolve().parents[1]
+    configured = os.getenv(environment_name, "").strip()
+    if not configured:
+        return str((backend_root / default_relative).resolve())
+    path = Path(configured).expanduser()
+    if path.is_absolute():
+        return str(path.resolve())
+    if path.parts and path.parts[0].lower() == "backend":
+        return str((backend_root.parent / path).resolve())
+    return str((backend_root / path).resolve())
 
 
 class JobConfigurationError(RuntimeError):
