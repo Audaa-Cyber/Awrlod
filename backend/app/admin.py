@@ -202,6 +202,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         elif metric == "search_failure":
             search_failures += count
             daily[day]["failures"] += count
+            platform[row["platform"]] = platform.get(row["platform"], 0) + count
         elif metric == "download_success":
             downloads += count
             daily[day]["downloads"] += count
@@ -211,6 +212,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         elif metric == "download_failure":
             failures += count
             daily[day]["failures"] += count
+            platform[row["platform"]] = platform.get(row["platform"], 0) + count
         elif metric == "download_format":
             name = row["dimension"] or "unknown"
             formats[name] = formats.get(name, 0) + count
