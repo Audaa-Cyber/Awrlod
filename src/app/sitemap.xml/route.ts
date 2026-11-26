@@ -18,7 +18,7 @@ function getSiteOrigin(requestOrigin: string) {
 
 export async function GET(request: NextRequest) {
   const origin = getSiteOrigin(request.nextUrl.origin);
-  const paths = ["/", "/about", "/support", "/sitemap", "/privacy", "/terms"];
+  const paths = ["/", "/about", "/support", "/sitemap", "/privacy", "/terms", "/youtube-video-downloader", "/tiktok-video-downloader", "/instagram-video-downloader", "/facebook-video-downloader", "/x-video-downloader"];
   const urls = paths
     .map((path) => `<url><loc>${origin}${path}</loc></url>`)
     .join("");
