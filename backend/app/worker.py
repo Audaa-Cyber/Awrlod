@@ -107,7 +107,7 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
         target.replace(final_path)
         completed = store.complete(
             claimed.id, worker_id, file_path=str(final_path), file_name=filename,
-            content_type=asset.content_type or content_type, file_size_bytes=size,
+            content_type=content_type, file_size_bytes=size,
             now=time.time(),
         )
         if completed:
@@ -129,15 +129,17 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
     return True
 
 
-def cleanup_expired_files(store: JobStore) -> int:
-    paths = store.cleanup_expired(now=time.time())
+def cleanup_expired_files(store: JobStore, quota_service: QuotaService) -> int:
+    expired = store.cleanup_expired(now=time.time())
     root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
     removed = 0
-    for raw_path in paths:
-        path = Path(raw_path).resolve()
-        if path.parent == root and path.is_file():
-            path.unlink(missing_ok=True)
-            removed += 1
+    for raw_path, reservation_id in expired:
+        if raw_path:
+            path = Path(raw_path).resolve()
+            if path.parent == root and path.is_file() and not path.is_symlink():
+                path.unlink(missing_ok=True)
+                removed += 1
+        quota_service.release_download(reservation_id)
     return removed
 
 
@@ -149,7 +151,7 @@ async def run_worker() -> None:
     last_cleanup = 0.0
     while True:
         if time.time() - last_cleanup >= 30:
-            await asyncio.to_thread(cleanup_expired_files, store)
+            await asyncio.to_thread(cleanup_expired_files, store, quota_service)
             last_cleanup = time.time()
         did_work = await process_one(store, worker_id, quota_service)
         if not did_work:
