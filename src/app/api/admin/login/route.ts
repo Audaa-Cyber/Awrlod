@@ -17,6 +17,9 @@ async function proxy(request: NextRequest, path: string, method: "GET" | "POST")
     if (method === "POST") {
       headers.set("Content-Type", "application/json");
       body = await request.text();
+      if (body.length > 2048) {
+        return NextResponse.json({ detail: "Sign-in request is too large." }, { status: 413 });
+      }
     }
     const upstream = await fetch(apiUrl(path), {
       method, headers, body, cache: "no-store", signal: AbortSignal.timeout(8000),
@@ -25,7 +28,7 @@ async function proxy(request: NextRequest, path: string, method: "GET" | "POST")
     const response = NextResponse.json(payload, { status: upstream.status, headers: { "Cache-Control": "no-store" } });
     const setCookie = upstream.headers.get("set-cookie");
     if (setCookie) {
-      const secureCookie = process.env.NODE_ENV === "production" && !/;\\s*Secure/i.test(setCookie)
+      const secureCookie = process.env.NODE_ENV === "production" && !/;\s*Secure/i.test(setCookie)
         ? setCookie + "; Secure"
         : setCookie;
       response.headers.set("Set-Cookie", secureCookie);
