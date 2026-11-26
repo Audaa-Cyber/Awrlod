@@ -3,7 +3,8 @@ import { LegalPage } from "@/components/legal-page";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "Learn what Awrlod processes, how temporary session and quota data work, and how long information is retained.",
+  description: "Read how Awrlod handles submitted video links, temporary download jobs, session cookies, quota data, and retention.",
+  alternates: { canonical: "/privacy" },
   robots: { index: true, follow: true },
 };
 
