@@ -1,8 +1,9 @@
 """Awrlod API entry point.
 
-This first backend milestone validates URLs and reports platform availability.
-It intentionally does not fetch metadata or media.
+The API validates links and delegates metadata discovery only to explicitly
+registered, reviewed platform adapters. No adapter is enabled by default.
 """
+import asyncio
 import os
 
 from fastapi import FastAPI, HTTPException
@@ -16,13 +17,14 @@ from app.schemas import (
     InspectResponse,
     PlatformResponse,
     PlatformsResponse,
+    SearchResponse,
 )
 from app.url_validation import InvalidVideoURL, validate_video_url
 
 app = FastAPI(
     title="Awrlod API",
-    version="0.1.0",
-    description="Privacy-conscious video link validation and platform availability API.",
+    version="0.2.0",
+    description="Privacy-conscious video link validation and authorized metadata discovery API.",
     docs_url="/api/docs",
     redoc_url=None,
     openapi_url="/api/openapi.json",
@@ -56,7 +58,11 @@ async def list_platforms() -> PlatformsResponse:
             PlatformResponse(
                 id=platform.id,
                 name=platform.name,
-                integration_status=("available" if adapter_registry.is_available(platform.id) else "unavailable"),
+                integration_status=(
+                    "available"
+                    if adapter_registry.is_available(platform.id)
+                    else "unavailable"
+                ),
             )
             for platform in PLATFORMS
         ]
@@ -70,12 +76,91 @@ async def inspect_video(request: InspectRequest) -> InspectResponse:
     except InvalidVideoURL as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    available = adapter_registry.is_available(platform.id)
     return InspectResponse(
         platform=platform.id,
         platform_name=platform.name,
-        integration_status=("available" if adapter_registry.is_available(platform.id) else "unavailable"),
+        integration_status="available" if available else "unavailable",
         message=(
-            "This platform is recognized, but its permitted integration "
-            "is not enabled. Awrlod has not fetched or stored this URL."
+            "This platform is recognized and has an enabled integration."
+            if available
+            else (
+                "This platform is recognized, but its permitted integration "
+                "is not enabled. Awrlod has not fetched or stored this URL."
+            )
         ),
     )
+
+
+@app.post("/api/v1/search", response_model=SearchResponse)
+async def search_video(request: InspectRequest) -> SearchResponse:
+    """Return provider-supplied metadata and formats without storing the URL."""
+    try:
+        canonical_url, platform = validate_video_url(request.url)
+    except InvalidVideoURL as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    adapter = adapter_registry.get(platform.id)
+    if adapter is None:
+        raise HTTPException(
+            status_code=503,
+            detail="This platform does not have an enabled, permitted integration.",
+        )
+
+    try:
+        metadata, formats = await asyncio.wait_for(
+            asyncio.gather(
+                adapter.get_metadata(canonical_url),
+                adapter.get_formats(canonical_url),
+            ),
+            timeout=15,
+        )
+    except TimeoutError as exc:
+        raise HTTPException(
+            status_code=504,
+            detail="The platform integration took too long to respond.",
+        ) from exc
+    except Exception as exc:
+        # Do not return provider errors or submitted URLs to the client.
+        raise HTTPException(
+            status_code=502,
+            detail="The platform integration could not retrieve video details.",
+        ) from exc
+
+    if metadata.platform.strip().lower() != platform.id:
+        raise HTTPException(
+            status_code=502,
+            detail="The platform integration returned mismatched video metadata.",
+        )
+
+    try:
+        return SearchResponse(
+            metadata={
+                "platform": metadata.platform,
+                "source_id": metadata.source_id,
+                "title": metadata.title,
+                "thumbnail_url": metadata.thumbnail_url,
+                "duration_seconds": metadata.duration_seconds,
+                "creator_name": metadata.creator_name,
+            },
+            formats=[
+                {
+                    "format_id": item.format_id,
+                    "container": item.container,
+                    "video_codec": item.video_codec,
+                    "audio_codec": item.audio_codec,
+                    "width": item.width,
+                    "height": item.height,
+                    "bitrate_kbps": item.bitrate_kbps,
+                    "file_size_bytes": item.file_size_bytes,
+                    "has_video": item.has_video,
+                    "has_audio": item.has_audio,
+                }
+                for item in formats
+            ],
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="The platform integration returned invalid video details.",
+        ) from exc
