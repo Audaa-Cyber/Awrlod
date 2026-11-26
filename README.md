@@ -34,7 +34,7 @@ Not production-ready:
 - SQLite and local media storage are single-node only.
 - Production still needs isolated workers, strict outbound egress controls, shared transactional job/quota storage, private object storage, monitoring, and load testing.
 
-A public URL is not proof of permission to download or reuse its content. No platform is enabled by default. See [backend setup](backend/README.md) before enabling any provider.
+A public URL is not proof of permission to download or reuse its content. No platform is enabled by default. YouTube additionally requires `AWRLOD_YOUTUBE_WRITTEN_APPROVAL=true` after prior written approval. See [backend setup](backend/README.md) before enabling any provider.
 
 ## Stack
 
