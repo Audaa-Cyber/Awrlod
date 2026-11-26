@@ -213,6 +213,15 @@ class JobStore:
             return None
         return row["file_path"], row["file_name"], row["content_type"], row["file_size_bytes"]
 
+    def active_job_ids(self, *, now: float) -> set[str]:
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                """SELECT id FROM download_jobs
+                WHERE expires_at > ? AND status IN ('queued', 'processing', 'completed')""",
+                (now,),
+            ).fetchall()
+        return {row["id"] for row in rows}
+
     def cleanup_expired(self, *, now: float) -> list[tuple[str | None, str]]:
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
