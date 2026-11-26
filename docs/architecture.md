@@ -10,7 +10,8 @@ Start with a modular application and independently scalable background workers. 
 ## 2. Stack
 
 - Frontend: Next.js, React, TypeScript.
-- Styling: Tailwind CSS and custom CSS.
+- Styling: custom CSS design tokens with Tailwind base utilities.
+- Platform marks: official Simple Icons path data rendered as accessible inline SVG.
 - Backend API: Python and FastAPI.
 - Background jobs: Celery or equivalent, not yet implemented.
 - Queue and temporary coordination: Redis or Valkey, not yet implemented.
