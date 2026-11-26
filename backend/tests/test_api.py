@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -70,6 +72,7 @@ def test_inspect_rejects_unknown_fields():
     )
     assert response.status_code == 422
 
+
 def test_api_responses_include_defensive_headers():
     response = client.get("/api/v1/health")
     assert response.headers["cache-control"] == "no-store"
@@ -98,6 +101,121 @@ def test_platform_status_reflects_registered_adapter_state(monkeypatch):
     )
     response = client.get("/api/v1/platforms")
     assert response.status_code == 200
-    statuses = {item["id"]: item["integration_status"] for item in response.json()["platforms"]}
+    statuses = {
+        item["id"]: item["integration_status"]
+        for item in response.json()["platforms"]
+    }
     assert statuses["youtube"] == "available"
     assert statuses["tiktok"] == "unavailable"
+
+
+def test_search_returns_unavailable_when_no_adapter_is_registered():
+    response = client.post(
+        "/api/v1/search",
+        json={"url": "https://youtu.be/dQw4w9WgXcQ"},
+    )
+    assert response.status_code == 503
+    assert "not have an enabled" in response.json()["detail"]
+
+
+def test_search_returns_metadata_and_only_adapter_formats(monkeypatch):
+    from app.adapters.base import MediaFormat, VideoMetadata
+    from app.adapters.registry import adapter_registry
+
+    class FakeAdapter:
+        platform_id = "youtube"
+
+        async def get_metadata(self, canonical_url):
+            assert canonical_url == "https://youtu.be/dQw4w9WgXcQ"
+            return VideoMetadata(
+                platform="youtube",
+                source_id="dQw4w9WgXcQ",
+                title="Example video",
+                thumbnail_url="https://cdn.example.test/thumb.jpg",
+                duration_seconds=90,
+                creator_name="Example creator",
+            )
+
+        async def get_formats(self, canonical_url):
+            return [
+                MediaFormat(
+                    format_id="video-1080",
+                    container="mp4",
+                    video_codec="h264",
+                    audio_codec="aac",
+                    width=1920,
+                    height=1080,
+                    bitrate_kbps=4000,
+                    file_size_bytes=123456,
+                    has_video=True,
+                    has_audio=True,
+                )
+            ]
+
+        async def create_download_asset(self, canonical_url, format_id):
+            raise AssertionError("Search must not create a download asset")
+
+        async def close(self):
+            return None
+
+    monkeypatch.setattr(adapter_registry, "get", lambda platform_id: FakeAdapter())
+    response = client.post(
+        "/api/v1/search",
+        json={"url": "https://youtu.be/dQw4w9WgXcQ"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["metadata"]["title"] == "Example video"
+    assert payload["metadata"]["duration_seconds"] == 90
+    assert payload["formats"][0]["height"] == 1080
+    assert payload["formats"][0]["format_id"] == "video-1080"
+
+
+def test_search_rejects_adapter_platform_mismatch(monkeypatch):
+    from app.adapters.base import VideoMetadata
+    from app.adapters.registry import adapter_registry
+
+    class FakeAdapter:
+        async def get_metadata(self, canonical_url):
+            return VideoMetadata(
+                platform="tiktok",
+                source_id="wrong",
+                title="Wrong platform",
+                thumbnail_url=None,
+                duration_seconds=None,
+            )
+
+        async def get_formats(self, canonical_url):
+            return []
+
+    monkeypatch.setattr(adapter_registry, "get", lambda platform_id: FakeAdapter())
+    response = client.post(
+        "/api/v1/search",
+        json={"url": "https://youtu.be/dQw4w9WgXcQ"},
+    )
+    assert response.status_code == 502
+    assert "mismatched" in response.json()["detail"]
+
+
+def test_search_maps_adapter_timeout_to_gateway_timeout(monkeypatch):
+    from app.adapters.registry import adapter_registry
+
+    class SlowAdapter:
+        async def get_metadata(self, canonical_url):
+            await asyncio.sleep(0.05)
+
+        async def get_formats(self, canonical_url):
+            await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(adapter_registry, "get", lambda platform_id: SlowAdapter())
+    monkeypatch.setattr("app.main.asyncio.wait_for", lambda awaitable, timeout: _raise_timeout(awaitable))
+    response = client.post(
+        "/api/v1/search",
+        json={"url": "https://youtu.be/dQw4w9WgXcQ"},
+    )
+    assert response.status_code == 504
+
+
+async def _raise_timeout(awaitable):
+    awaitable.close()
+    raise TimeoutError()
