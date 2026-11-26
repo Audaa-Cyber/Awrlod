@@ -27,6 +27,7 @@ _METRICS = {
     "download_failure",
     "download_processing_ms",
     "download_format",
+    "download_bytes",
 }
 _PLATFORMS = {"all", "youtube", "tiktok", "instagram", "facebook", "x"}
 _DIMENSION = re.compile(r"^[A-Za-z0-9_-]{0,32}$")
@@ -83,7 +84,7 @@ class MetricsService:
             raise ValueError("unsupported_metric")
         if not isinstance(dimension, str) or not _DIMENSION.fullmatch(dimension):
             raise ValueError("invalid_metric_dimension")
-        if type(value) is not int or not 0 <= value <= 86_400_000:
+        if type(value) is not int or not 0 <= value <= 2_147_483_648:
             raise ValueError("invalid_metric_value")
         moment = datetime.fromtimestamp(
             now_epoch if now_epoch is not None else datetime.now(timezone.utc).timestamp(),
