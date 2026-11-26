@@ -491,6 +491,9 @@ export default function Home() {
                 <a href="/instagram-video-downloader">Instagram video downloader</a>
                 <a href="/facebook-video-downloader">Facebook video downloader</a>
                 <a href="/x-video-downloader">X video downloader</a>
+                <a href="/guides">Video guides</a>
+                <a href="/guides/video-formats-and-quality">Video formats and quality</a>
+                <a href="/guides/why-video-links-fail">Why a video link may not work</a>
               </nav>
             </div>
             <div className="footer-nav-group">
