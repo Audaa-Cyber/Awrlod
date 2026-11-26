@@ -41,6 +41,8 @@ type SearchPayload = {
   formats: SearchFormat[];
 };
 
+type BulkItem = { key: string; url: string; metadata: SearchPayload["metadata"]; formats: SearchFormat[]; selectedFormatId: string | null };
+
 function formatDuration(seconds: number | null): string {
   if (seconds === null) return "Duration unavailable";
   const minutes = Math.floor(seconds / 60);
@@ -90,6 +92,11 @@ export default function Home() {
   const [downloadJob, setDownloadJob] = useState<DownloadJobPayload | null>(null);
   const [downloadError, setDownloadError] = useState("");
   const autoDownloadedJob = useRef<string | null>(null);
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkInput, setBulkInput] = useState("");
+  const [bulkItems, setBulkItems] = useState<BulkItem[]>([]);
+  const [bulkSearching, setBulkSearching] = useState(false);
+  const [bulkError, setBulkError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const light = theme === "light";
   const detectedPlatform = platforms.find((item) => item.id === detected);
@@ -215,6 +222,37 @@ export default function Home() {
     }
   }
 
+  async function searchBulkLinks() {
+    const links = [...new Set(bulkInput.split(/\\r?\\n/).map((item) => item.trim()).filter(Boolean))];
+    if (links.length < 1 || links.length > 8) { setBulkError("Add between 1 and 8 video links, one per line."); return; }
+    setBulkSearching(true); setBulkError(""); setBulkItems([]); setDownloadJob(null);
+    try {
+      const results = await Promise.all(links.map(async (link, index): Promise<BulkItem> => {
+        const inspectResponse = await fetch("/api/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) });
+        const inspected = await inspectResponse.json() as { platform?: PlatformId; integration_status?: string; detail?: string };
+        if (!inspectResponse.ok || !inspected.platform) throw new Error(inspected.detail || "One of the links is not supported.");
+        if (inspected.integration_status !== "available") throw new Error("A selected platform does not currently have an enabled download integration.");
+        const searchResponse = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) });
+        const searched = await searchResponse.json() as SearchPayload & { detail?: string };
+        if (!searchResponse.ok) throw new Error(searched.detail || "Could not retrieve one video's details.");
+        if (!searched.formats.length) throw new Error("One video has no available download formats.");
+        return { key: String(index) + "-" + link, url: link, metadata: searched.metadata, formats: searched.formats, selectedFormatId: searched.formats[0].format_id };
+      }));
+      setBulkItems(results);
+    } catch (error) { setBulkError(error instanceof Error ? error.message : "Could not inspect all links."); }
+    finally { setBulkSearching(false); }
+  }
+
+  async function startBulkDownload() {
+    if (!bulkItems.length || bulkItems.some((item) => !item.selectedFormatId)) { setBulkError("Choose a quality for every video first."); return; }
+    setBulkError(""); setDownloadJob(null);
+    try {
+      const response = await fetch("/api/bulk-downloads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: bulkItems.map((item) => ({ url: item.url, format_id: item.selectedFormatId })) }) });
+      const payload = await response.json() as DownloadJobPayload;
+      if (!response.ok) { setBulkError(payload.detail || "Could not create the bulk download."); return; }
+      setDownloadJob(payload);
+    } catch { setBulkError("The bulk download service could not be reached."); }
+  }
   async function pasteLink() {
     try {
       const value = await navigator.clipboard.readText();
