@@ -56,7 +56,7 @@ Bulk requests validate every link and selected format, reserve quota independent
 
 The worker atomically claims queued jobs or jobs whose prior lease expired. It renews a 90-second lease while processing. Attempts are capped at three. A worker can mark a job complete only while it still owns an unexpired lease. Terminal failures release quota reservations. The worker periodically reaps expired jobs, deletes their private media files, and releases abandoned reservations.
 
-Completed files are stored outside the web root. The job status endpoint issues a five-minute HMAC-signed delivery token, bounded by the job's lifetime (one hour for single downloads, two hours for batches). The delivery endpoint verifies the signature and expiry, checks the job state and storage path, then streams the file with no-store headers. Tokens are bearer credentials: redact them from reverse-proxy access logs and analytics.
+Completed files are stored outside the web root. The job status endpoint issues a five-minute HMAC-signed delivery token, bounded by the job's lifetime (one hour for single downloads, two hours for batches). The delivery endpoint verifies the signature and expiry, checks the job state and storage path, streams the file with no-store headers, and deletes the temporary file after the response finishes. Tokens are bearer credentials: redact them from reverse-proxy access logs and analytics.
 
 The source URL is encrypted at rest with Fernet. The encryption key must remain stable and be shared by the API and worker. Losing or rotating it without re-encrypting queued records makes those jobs unrecoverable.
 
