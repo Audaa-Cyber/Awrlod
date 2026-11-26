@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.platforms import PLATFORMS
@@ -446,4 +447,5 @@ async def deliver_download(token: str) -> FileResponse:
         media_type=content_type,
         filename=filename,
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        background=BackgroundTask(file_path.unlink, missing_ok=True),
     )
