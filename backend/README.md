@@ -1,8 +1,6 @@
 # Awrlod API
 
-The API is a separate FastAPI service. This initial milestone performs URL
-validation and platform recognition only. It makes no outbound requests and
-does not retrieve metadata or media.
+The API is a separate FastAPI service. The current milestone validates URLs and reports platform availability only. It makes no outbound requests and does not retrieve metadata or media.
 
 ## Requirements
 
@@ -37,7 +35,14 @@ python -m pytest backend/tests -q
 
 - `GET /api/v1/health`
 - `GET /api/v1/platforms`
-- `POST /api/v1/inspect` with JSON body `{"url":"https://..." }`
+- `POST /api/v1/inspect` with JSON body `{"url":"https://..."}`
+
+## API hardening
+
+- Request bodies are capped at 16 KiB, including chunked requests without a content length.
+- API responses are marked `Cache-Control: no-store`.
+- Defensive headers include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
+- CORS uses an explicit origin list and does not allow credentials.
 
 ## Security boundary
 
@@ -48,7 +53,4 @@ python -m pytest backend/tests -q
 - Submitted URLs are not echoed in API responses or intentionally logged.
 - Every integration is unavailable until its permitted access path is reviewed and implemented.
 
-This is not yet a production SSRF defense for a future fetching service. Before
-any adapter performs network access, add DNS/IP validation at connection time,
-redirect revalidation, DNS-rebinding protection, egress restrictions, request
-timeouts, response-size limits, and isolated workers.
+This is not yet a production SSRF defense for a future fetching service. Before any adapter performs network access, add DNS/IP validation at connection time, redirect revalidation, DNS-rebinding protection, egress restrictions, request timeouts, response-size limits, and isolated workers.
