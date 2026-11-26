@@ -380,7 +380,7 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
         job_id = await asyncio.to_thread(store.create, owner_hash, "__bulk__", "__bulk__", json.dumps(prepared, separators=(",", ":")), ",".join(reservations), now=time.time())
         job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
         assert job is not None
-        return DownloadJobResponse(job_id=job.id, status=job.status, created_at=job.created_at, expires_at=job.expires_at, attempts=job.attempts, progress_percent=job.progress_percent)
+        return DownloadJobResponse(job_id=job.id, status=job.status, created_at=job.created_at, expires_at=job.expires_at, attempts=job.attempts, progress_percent=job.progress_percent, progress_items=list(job.progress_items))
     except HTTPException:
         for reservation_id in reservations:
             await asyncio.to_thread(quota_service.release_download, reservation_id)
@@ -413,7 +413,7 @@ async def get_download_job(job_id: str, http_request: Request) -> DownloadJobRes
         expires_at=job.expires_at, attempts=job.attempts,
         download_url=download_url, file_name=job.file_name,
         file_size_bytes=job.file_size_bytes, error_code=job.error_code,
-        progress_percent=job.progress_percent,
+        progress_percent=job.progress_percent, progress_items=list(job.progress_items),
     )
 
 
