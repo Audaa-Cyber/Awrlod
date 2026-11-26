@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
-import mimetypes
 import os
 import re
 import socket
@@ -15,34 +14,33 @@ import httpx
 
 from app.adapters.registry import adapter_registry
 from app.jobs import JobStore
-
+from app.quotas import QuotaService
 
 _FILENAME_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def _allowed_media_hosts() -> set[str]:
-    return {
-        host.strip().lower().rstrip(".")
-        for host in os.getenv("AWRLOD_MEDIA_HOSTS", "").split(",")
-        if host.strip()
-    }
+    return {host.strip().lower().rstrip(".") for host in os.getenv("AWRLOD_MEDIA_HOSTS", "").split(",") if host.strip()}
 
 
-def _validate_media_url(url: str) -> str:
+def _validate_media_url(url: str) -> None:
     parsed = urlsplit(url)
     host = (parsed.hostname or "").lower().rstrip(".")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("unsafe_media_url") from exc
     if parsed.scheme != "https" or not host or parsed.username or parsed.password:
         raise ValueError("unsafe_media_url")
-    if parsed.port not in (None, 443) or host not in _allowed_media_hosts():
+    if port not in (None, 443) or host not in _allowed_media_hosts():
         raise ValueError("media_host_not_allowed")
-    # Reject private, loopback, link-local, reserved, and multicast DNS answers.
+    # Production must additionally enforce outbound egress restrictions to prevent DNS rebinding.
     try:
         addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
     except OSError as exc:
         raise ValueError("media_dns_failed") from exc
     if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
         raise ValueError("unsafe_media_address")
-    return host
 
 
 def _safe_filename(name: str, job_id: str) -> str:
@@ -76,7 +74,18 @@ async def _download_asset(url: str, target: Path, max_bytes: int) -> tuple[int, 
     return total, content_type
 
 
-async def process_one(store: JobStore, worker_id: str) -> bool:
+async def _renew_lease(store: JobStore, job_id: str, worker_id: str, stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=25)
+        except TimeoutError:
+            ok = await asyncio.to_thread(store.heartbeat, job_id, worker_id, now=time.time())
+            if not ok:
+                stop.set()
+                return
+
+
+async def process_one(store: JobStore, worker_id: str, quota_service: QuotaService) -> bool:
     claimed = store.claim_next(worker_id, now=time.time())
     if claimed is None:
         return False
@@ -84,6 +93,9 @@ async def process_one(store: JobStore, worker_id: str) -> bool:
     temp_root.mkdir(parents=True, exist_ok=True)
     target = temp_root / f"{claimed.id}.part"
     final_path = temp_root / f"{claimed.id}.media"
+    target.unlink(missing_ok=True)
+    stop_heartbeat = asyncio.Event()
+    heartbeat_task = asyncio.create_task(_renew_lease(store, claimed.id, worker_id, stop_heartbeat))
     try:
         adapter = adapter_registry.get(claimed.platform)
         if adapter is None:
@@ -98,7 +110,9 @@ async def process_one(store: JobStore, worker_id: str) -> bool:
             content_type=asset.content_type or content_type, file_size_bytes=size,
             now=time.time(),
         )
-        if not completed:
+        if completed:
+            await asyncio.to_thread(quota_service.complete_download, claimed.quota_reservation_id)
+        else:
             final_path.unlink(missing_ok=True)
             store.fail(claimed.id, worker_id, "lease_lost", now=time.time())
     except Exception as exc:
@@ -106,15 +120,38 @@ async def process_one(store: JobStore, worker_id: str) -> bool:
         final_path.unlink(missing_ok=True)
         code = str(exc) if isinstance(exc, ValueError) else "worker_processing_failed"
         store.fail(claimed.id, worker_id, code, now=time.time())
+        if store.get_status(claimed.id) == "failed":
+            await asyncio.to_thread(quota_service.release_download, claimed.quota_reservation_id)
+    finally:
+        stop_heartbeat.set()
+        heartbeat_task.cancel()
+        await asyncio.gather(heartbeat_task, return_exceptions=True)
     return True
+
+
+def cleanup_expired_files(store: JobStore) -> int:
+    paths = store.cleanup_expired(now=time.time())
+    root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
+    removed = 0
+    for raw_path in paths:
+        path = Path(raw_path).resolve()
+        if path.parent == root and path.is_file():
+            path.unlink(missing_ok=True)
+            removed += 1
+    return removed
 
 
 async def run_worker() -> None:
     store = JobStore.from_environment()
+    quota_service = QuotaService.from_environment()
     worker_id = os.getenv("AWRLOD_WORKER_ID", f"worker-{os.getpid()}")
     poll_seconds = float(os.getenv("AWRLOD_WORKER_POLL_SECONDS", "2"))
+    last_cleanup = 0.0
     while True:
-        did_work = await process_one(store, worker_id)
+        if time.time() - last_cleanup >= 30:
+            await asyncio.to_thread(cleanup_expired_files, store)
+            last_cleanup = time.time()
+        did_work = await process_one(store, worker_id, quota_service)
         if not did_work:
             await asyncio.sleep(poll_seconds)
 
