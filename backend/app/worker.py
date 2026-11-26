@@ -263,6 +263,9 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
                 height = claimed.selected_height
                 resolution = str(height) + "p" if isinstance(height, int) and height > 0 else "unknown"
                 await asyncio.to_thread(_record_metric, "download_success", claimed.platform, resolution)
+                extension = Path(filename).suffix.lower().lstrip(".")
+                if extension in {"mp4", "webm", "mkv", "mp3", "m4a", "mov", "avi"}:
+                    await asyncio.to_thread(_record_metric, "download_format", claimed.platform, extension)
                 await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "single", elapsed_ms)
         else:
             final_path.unlink(missing_ok=True)
