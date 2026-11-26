@@ -47,7 +47,7 @@ class QuotaService:
     IP_SEARCH_AGGREGATE_LIMIT = 100
     UNIQUE_DOWNLOAD_LIMIT = 10
     IP_UNIQUE_DOWNLOAD_AGGREGATE_LIMIT = 50
-    RESERVATION_TTL_SECONDS = 1800
+    RESERVATION_TTL_SECONDS = 7200
 
     def __init__(self, database_path: str, hmac_secret: str) -> None:
         if len(hmac_secret.encode("utf-8")) < 32:
