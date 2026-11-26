@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from app.paths import backend_data_path
+
 from cryptography.fernet import Fernet, InvalidToken
 
 JobStatus = Literal["queued", "processing", "completed", "failed", "expired"]
@@ -69,7 +71,7 @@ class JobStore:
     @classmethod
     def from_environment(cls) -> "JobStore":
         return cls(
-            os.getenv("AWRLOD_JOB_DB_PATH", "backend/.data/jobs.sqlite3"),
+            backend_data_path("AWRLOD_JOB_DB_PATH", ".data/jobs.sqlite3"),
             os.getenv("AWRLOD_JOB_ENCRYPTION_KEY", ""),
         )
 
