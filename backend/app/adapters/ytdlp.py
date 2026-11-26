@@ -22,7 +22,7 @@ from typing import Any
 from app.adapters.base import DownloadAsset, MediaFormat, PlatformAdapter, VideoMetadata
 
 _FORMAT_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-_TOKEN_RE = re.compile(r"^yd1_[A-Za-z0-9_-]{1,120}$")
+_TOKEN_RE = re.compile(r"^yd1_[A-Za-z0-9_-]{1,124}$")
 _EXTRACTOR_ALIASES = {
     "youtube": {"youtube"},
     "tiktok": {"tiktok"},
@@ -183,7 +183,10 @@ class YtDlpAdapter(PlatformAdapter):
             ext = str(video.get("ext") or "mkv").lower()
             if not re.fullmatch(r"[a-z0-9]{1,8}", ext):
                 ext = "mkv"
-            token = _format_token(video_id, audio_id)
+            try:
+                token = _format_token(video_id, audio_id)
+            except ValueError:
+                continue
             video_size = _number(video.get("filesize")) or _number(video.get("filesize_approx"))
             total_size = video_size + audio_size if video_size is not None and audio_size is not None else video_size
             media_format = MediaFormat(
@@ -277,6 +280,7 @@ class YtDlpAdapter(PlatformAdapter):
             "--no-cache-dir",
             "--no-overwrites",
             "--no-continue",
+            "--restrict-filenames",
             "--socket-timeout", "12",
             "--retries", "1",
             "--fragment-retries", "1",
