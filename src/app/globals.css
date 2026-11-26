@@ -159,3 +159,27 @@
   .platform-select-trigger .platform-logo{width:16px;height:16px}
   .platform-options{width:160px}
 }
+
+
+/* Social platform marks use scalable vector artwork with consistent optical sizing. */
+.platform-logo{
+  width:24px;
+  height:24px;
+  flex:0 0 auto;
+  display:block;
+  overflow:visible;
+  shape-rendering:geometricPrecision;
+}
+.hero-platform .platform-logo{width:23px;height:23px}
+.platform-row .platform-logo{width:23px;height:23px}
+.platform-select-trigger .platform-logo{width:20px;height:20px}
+.platform-option .platform-logo{width:20px;height:20px}
+.availability-message .platform-logo{width:20px;height:20px}
+.theme-dark .platform-logo-tiktok{color:#fff!important}
+.theme-light .platform-logo-tiktok{color:#111!important}
+@media(max-width:600px){
+  .hero-platform .platform-logo{width:20px;height:20px}
+  .platform-row .platform-logo{width:21px;height:21px}
+  .platform-select-trigger .platform-logo{width:18px;height:18px}
+  .platform-option .platform-logo{width:19px;height:19px}
+}
