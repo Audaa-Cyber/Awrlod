@@ -147,8 +147,17 @@ async def inspect_video(request: InspectRequest) -> InspectResponse:
             "This platform is recognized and has an enabled integration."
             if available
             else (
-                "This platform is recognized, but its permitted integration "
-                "is not enabled. Awrlod has not fetched or stored this URL."
+                (
+                    "YouTube downloads are disabled. Awrlod can recognize this link, "
+                    "but it will not retrieve video details unless prior written approval "
+                    "for this service has been obtained and the YouTube integration is "
+                    "explicitly enabled by the operator."
+                )
+                if platform.id == "youtube"
+                else (
+                    f"{platform.name} is recognized, but its permitted integration "
+                    "is not enabled on this server. Awrlod has not fetched or stored this URL."
+                )
             )
         ),
     )
