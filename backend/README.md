@@ -6,6 +6,7 @@ The API is a separate FastAPI service. The API validates URLs, reports platform 
 
 - Python 3.11 or newer
 - pip
+- A random quota HMAC secret of at least 32 bytes for metadata search.
 
 ## Run locally
 
@@ -16,6 +17,8 @@ py -m venv backend/.venv
 backend/.venv/Scripts/Activate.ps1
 python -m pip install -r backend/requirements.txt
 $env:PYTHONPATH = "backend"
+$env:AWRLOD_QUOTA_HMAC_SECRET = "replace-with-a-random-secret-of-at-least-32-bytes"
+$env:AWRLOD_QUOTA_DB_PATH = "backend/.data/quotas.sqlite3"
 uvicorn app.main:app --reload --app-dir backend
 ```
 
@@ -36,6 +39,15 @@ python -m pytest backend/tests -q
 - `GET /api/v1/health`
 - `GET /api/v1/platforms`
 - `POST /api/v1/inspect` with JSON body `{"url":"https://..."}`\n- `POST /api/v1/search` with the same request body; requires a reviewed adapter registered at startup.
+
+## Daily quotas
+
+- Metadata searches are limited to 20 per network/browser identity per UTC day.
+- The quota identity is HMAC-derived from the direct peer IP and optional `X-Awrlod-Client-Token` browser token.
+- The token must be a random URL-safe value between 16 and 128 characters. Do not use a fingerprint.
+- The SQLite ledger stores only HMAC digests, never raw IP addresses, browser tokens, URLs, or provider video IDs.
+- SQLite is single-node only. Production multi-replica deployment requires a shared transactional quota store and a persistent private volume.
+- Do not trust forwarded IP headers unless the ASGI server is configured with an explicit trusted-proxy allowlist.
 
 ## API hardening
 
