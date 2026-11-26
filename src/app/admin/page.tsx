@@ -21,6 +21,7 @@ type Analytics = {
   daily: { date: string; visits: number; searches: number; downloads: number; failures: number }[];
   platforms: { name: string; downloads_and_searches: number }[];
   quality: { name: string; downloads: number }[];
+  formats: { name: string; downloads: number }[];
   operations: {
     jobs: { queued: number; processing: number; completed: number; failed: number; expired: number };
     temporary_storage_bytes: number;
@@ -230,6 +231,9 @@ export default function AdminPage() {
             <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Downloads by day</h2><p>Successful deliveries</p></div></div><BarChart data={data.daily} /></article>
             <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Selected quality</h2><p>Recorded successful downloads</p></div></div>
               <div className="admin-quality-list">{data.quality.length ? data.quality.map((item) => <div className="admin-quality-row" key={item.name}><span>{item.name}</span><div><i style={{ width: (summary!.downloads ? item.downloads / summary!.downloads * 100 : 0) + "%" }} /></div><strong>{number(item.downloads)}</strong></div>) : <p className="admin-empty">No quality data yet.</p>}</div>
+            </article>
+            <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Delivered formats</h2><p>Observed file extensions for single downloads</p></div></div>
+              <div className="admin-quality-list">{data.formats.length ? data.formats.map((item) => <div className="admin-quality-row" key={item.name}><span>{item.name}</span><div><i style={{ width: (data.formats.reduce((sum, entry) => sum + entry.downloads, 0) ? item.downloads / data.formats.reduce((sum, entry) => sum + entry.downloads, 0) * 100 : 0) + "%" }} /></div><strong>{number(item.downloads)}</strong></div>) : <p className="admin-empty">No format data yet. Format tracking begins with new successful single downloads.</p>}</div>
             </article>
           </div>
         </>}
