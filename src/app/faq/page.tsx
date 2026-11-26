@@ -3,7 +3,7 @@ import { LegalPage } from "@/components/legal-page";
 
 export const metadata: Metadata = {
   title: "Video Downloader FAQ",
-  description: "Answers about Awrlod, supported video platforms, available formats, privacy, download limits, and responsible use.",
+  description: "Answers about how Awrlod checks video links, available formats, privacy, platform limitations, and responsible use.",
   alternates: { canonical: "/faq" },
 };
 
