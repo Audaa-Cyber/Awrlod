@@ -19,39 +19,45 @@ Recognizing a platform does not imply permission to retrieve or download its med
 
 ## Current status
 
-The first responsive web interface is in place. It includes:
-- Dark and light appearance modes.
-- URL input and clipboard paste.
-- Client-side recognition of the five target platform domains.
-- Clear invalid-link and integration-unavailable states.
-- Responsive layout and illustrative workflow preview.
+The responsive web interface and first FastAPI backend milestone are in place.
 
-**The current interface does not fetch metadata or download media yet.** Backend processing and platform integrations will follow technical and permission feasibility checks.
+The backend currently:
+- Exposes health and platform availability endpoints.
+- Validates HTTPS URLs against an explicit host allowlist.
+- Rejects credentials, custom ports, IP literals, local hostnames, and spoofed domains.
+- Recognizes the five target platforms without making outbound requests.
+- Reports all platform integrations as unavailable.
+
+**Metadata retrieval and media downloading are not implemented.** No URL is fetched or stored by the current backend.
 
 ## Stack
 
-- Next.js 15
-- React 19
-- TypeScript
-- Tailwind CSS
-- Lucide icons
-
-FastAPI, background workers, FFmpeg, queueing, and temporary object storage are planned backend components, not implemented yet.
+- Frontend: Next.js 15, React 19, TypeScript, Tailwind CSS.
+- Backend: Python 3.11+, FastAPI.
+- Planned, not implemented: background workers, FFmpeg, Redis/Valkey, PostgreSQL, temporary object storage.
 
 ## Local development
+
+### Frontend
 
 Requirements: Node.js 20 or newer and Git.
 
 ```bash
-git clone https://github.com/Audaa-Cyber/Awrlod.git
-cd Awrlod
 npm install
 npm run dev
 ```
 
 Open http://localhost:3000.
 
-Verification commands:
+### Backend
+
+Requirements: Python 3.11 or newer.
+
+Follow [backend/README.md](backend/README.md).
+
+## Verification
+
+Frontend:
 
 ```bash
 npm run lint
@@ -59,6 +65,13 @@ npm run typecheck
 npm run build
 ```
 
+Backend (PowerShell from repository root):
+
+```powershell
+$env:PYTHONPATH = "backend"
+python -m pytest backend/tests -q
+```
+
 ## Project documents
 
-See the docs directory for the project charter, SRS, architecture, risk register, test plan, and project plan.
+See the docs directory for the project charter, SRS, architecture, risk register, test plan, project plan, and [API contract](docs/api-contract.md).
