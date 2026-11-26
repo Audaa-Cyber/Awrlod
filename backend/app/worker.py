@@ -8,6 +8,8 @@ import re
 import socket
 import time
 from pathlib import Path
+
+from dotenv import load_dotenv
 from urllib.parse import urlsplit
 
 import httpx
@@ -15,6 +17,8 @@ import httpx
 from app.adapters.registry import adapter_registry
 from app.jobs import JobStore
 from app.quotas import QuotaService
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 _FILENAME_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
