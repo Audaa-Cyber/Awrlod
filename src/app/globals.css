@@ -346,3 +346,37 @@
   .footer-disclaimer{order:3;width:100%;margin:0}
   .back-to-top{margin-left:auto}
 }
+
+
+/* Refined footer layout and compact platform signature. */
+.site-footer{
+  margin-top:34px;
+  padding:38px 0 20px;
+  border-top:1px solid var(--line);
+}
+.footer-main{
+  grid-template-columns:minmax(260px,1.7fr) minmax(120px,.7fr) minmax(140px,.8fr);
+  gap:clamp(28px,6vw,76px);
+  padding:4px 0 34px;
+}
+.footer-identity p{max-width:260px;font-size:12px;line-height:1.75}
+.footer-platforms{display:grid;gap:10px;margin-top:24px}
+.footer-platform-label{color:var(--subtle);font-size:8px;font-weight:700;letter-spacing:1.3px}
+.footer-platform-icons{display:flex;align-items:center;gap:13px}
+.footer-platform-icons>span{display:grid;place-items:center;width:27px;height:27px;color:var(--muted);transition:color .16s ease,transform .16s ease}
+.footer-platform-icons>span:hover{color:var(--text);transform:translateY(-2px)}
+.footer-platform-icons .platform-logo{width:17px;height:17px}
+.footer-bottom{gap:18px;font-size:10px}
+.footer-disclaimer{max-width:420px;text-align:center}
+@media(max-width:700px){
+  .site-footer{margin-top:20px;padding:28px 0 16px}
+  .footer-main{grid-template-columns:1fr 1fr;gap:28px 18px;padding-bottom:25px}
+  .footer-identity{grid-column:1/-1}
+  .footer-platforms{margin-top:18px}
+  .footer-platform-icons{gap:10px}
+  .footer-bottom{font-size:9px}
+  .footer-disclaimer{max-width:none;text-align:left}
+}
+@media(prefers-reduced-motion:reduce){
+  .footer-platform-icons>span{transition:none}
+}
