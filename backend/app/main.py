@@ -21,11 +21,10 @@ from starlette.background import BackgroundTask
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.platforms import PLATFORMS
-from app.jobs import JobConfigurationError, JobStore
+from app.jobs import JobConfigurationError, JobStore, backend_data_path
 from app.download_tokens import DownloadTokenError, issue_download_token, verify_download_token
 from app.quotas import QuotaConfigurationError, QuotaService
 from app.metrics import MetricsService
-from app.paths import backend_data_path
 from app.admin import router as admin_router
 from app.adapters.registry import adapter_registry
 from app.adapters.ytdlp import register_enabled_ytdlp_adapters
