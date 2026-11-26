@@ -73,21 +73,23 @@ python -m pytest backend/tests -q
 - `POST /api/v1/inspect`
 - `POST /api/v1/search`
 - `POST /api/v1/downloads` with `url` and `format_id`; requires a permitted adapter, browser-session header, and configured quotas/job storage.
+- `POST /api/v1/bulk-downloads` with 1–8 `{url, format_id}` items; validates each selected format, reserves quota per video, and returns one ZIP job.
 - `GET /api/v1/jobs/{job_id}` with the same browser-session header.
 - `GET /api/v1/downloads/{signed_token}` streams a completed temporary file.
 
-The browser-facing Next.js routes are `/api/downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}`.
+The browser-facing Next.js routes are `/api/downloads`, `/api/bulk-downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}`.
 
-The Next.js search and download proxies issue or reuse the HttpOnly browser-session cookie and forward it as `X-Awrlod-Client-Token`; the job-status proxy forwards the same token. Do not expose this token to browser JavaScript. The frontend polls job status and presents the signed delivery link when processing completes.
+The Next.js search and download proxies issue or reuse the HttpOnly browser-session cookie and forward it as `X-Awrlod-Client-Token`; the job-status proxy forwards the same token. Do not expose this token to browser JavaScript. The frontend polls job status and automatically starts the signed file download when processing completes. The UI shows a percentage only when yt-dlp reports a real percentage; it does not invent progress or display an elapsed timer.
 
 ## Download jobs
 
 - Job states: `queued`, `processing`, `completed`, `failed`, `expired`.
 - Workers claim jobs transactionally with a 90-second lease and renew it while processing. Expired leases can be reclaimed; retries are capped at three attempts.
+- Bulk jobs process up to eight videos from mixed enabled platforms, preserve an independent selected format per video, and package the results into one ZIP. The worker enforces `AWRLOD_MAX_BULK_DOWNLOAD_BYTES` (default 2 GiB) and `AWRLOD_MAX_BULK_JOB_SECONDS` (default 3600 seconds).
 - Source URLs are encrypted at rest with Fernet. Job ownership is scoped to an HMAC of the random browser-session token.
 - A successful job gets a short-lived HMAC-signed download token. Delivery is streamed from a private temporary directory and never exposed as a public static file.
 - Jobs and files expire after one hour. The worker removes expired files and releases abandoned quota reservations.
-- Download quota reservations last two hours to cover queueing and processing. Successful jobs commit the reservation; terminal failures release it.
+- Download quota reservations last two hours to cover queueing and processing. Successful jobs commit each reservation; terminal failures release every reservation in the batch.
 - SQLite and local disk are single-node only. Multi-replica production needs a shared transactional database, shared private object storage, and a distributed queue or equivalent atomic lease backend.
 - Configure the worker's outbound network egress firewall. The worker requires HTTPS and exact allowlisted media hosts, rejects non-public DNS answers, disallows redirects, and enforces a byte limit. DNS validation alone does not eliminate DNS-rebinding risk.
 - The yt-dlp adapter returns only actual formats discovered from the source. When the selected video and audio are separate streams, yt-dlp invokes FFmpeg to merge them into Matroska without re-encoding. Combined source formats are kept in their original container where possible.
