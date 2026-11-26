@@ -105,6 +105,10 @@ export default function Home() {
   const downloadJobActive = !!downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing");
   const bulkJobActive = downloadJobActive;
 
+  useEffect(() => {
+    void fetch("/api/metrics/visit", { method: "POST", cache: "no-store" }).catch(() => undefined);
+  }, []);
+
   function resetResult() {
     setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null);
     setSelectedFormatId(null); setDownloadJob(null); setDownloadError("");
