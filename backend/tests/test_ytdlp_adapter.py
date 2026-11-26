@@ -53,7 +53,7 @@ def test_format_token_round_trip_and_rejects_injected_format_ids():
 
 
 def test_formats_include_real_combined_and_merged_streams(monkeypatch):
-    monkeypatch.setattr("app.adapters.ytdlp.shutil.which", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr("app.adapters.ytdlp._ffmpeg_binary", lambda: "/usr/bin/ffmpeg")
     formats = YtDlpAdapter._build_formats(sample_info())
     assert {item.height for item, _, _ in formats} == {1080, 720}
     full_hd = next(item for item, _, _ in formats if item.height == 1080)
@@ -65,7 +65,7 @@ def test_formats_include_real_combined_and_merged_streams(monkeypatch):
 
 
 def test_formats_hide_split_streams_without_ffmpeg(monkeypatch):
-    monkeypatch.setattr("app.adapters.ytdlp.shutil.which", lambda _: None)
+    monkeypatch.setattr("app.adapters.ytdlp._ffmpeg_binary", lambda: None)
     formats = YtDlpAdapter._build_formats(sample_info())
     assert [item.height for item, _, _ in formats] == [720]
 
@@ -113,7 +113,7 @@ def test_metadata_and_formats_share_short_lived_extraction_cache(monkeypatch):
         return sample_info()
 
     monkeypatch.setattr(adapter, "_extract_sync", extract)
-    monkeypatch.setattr("app.adapters.ytdlp.shutil.which", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr("app.adapters.ytdlp._ffmpeg_binary", lambda: "/usr/bin/ffmpeg")
 
     async def run():
         metadata = await adapter.get_metadata("https://youtu.be/sample123")
@@ -129,7 +129,7 @@ def test_metadata_and_formats_share_short_lived_extraction_cache(monkeypatch):
 def test_download_uses_exact_verified_selector_and_merges_without_reencoding(monkeypatch, tmp_path):
     adapter = YtDlpAdapter("youtube")
     monkeypatch.setattr(adapter, "_get_info", lambda _url: asyncio.sleep(0, result=sample_info()))
-    monkeypatch.setattr("app.adapters.ytdlp.shutil.which", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr("app.adapters.ytdlp._ffmpeg_binary", lambda: "/usr/bin/ffmpeg")
     target = tmp_path / "job.part"
     captured = {}
 
