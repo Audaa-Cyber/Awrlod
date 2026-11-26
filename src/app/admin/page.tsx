@@ -137,7 +137,7 @@ export default function AdminPage() {
       .catch(() => undefined)
       .finally(() => { if (alive) setChecking(false); });
     return () => { alive = false; };
-  }, [days, loadData]);
+  }, []);
 
   useEffect(() => {
     if (authenticated) void loadData(days);
@@ -227,7 +227,7 @@ export default function AdminPage() {
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Page views</span><Activity size={16} /></div><strong>{number(summary!.page_views)}</strong><small>Recorded page loads</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Searches</span><Search size={16} /></div><strong>{number(summary!.searches)}</strong><small>Successful and failed checks</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Successful downloads</span><Download size={16} /></div><strong>{number(summary!.downloads)}</strong><small>{number(summary!.download_failures)} terminal processing failures</small></article>
-            <article className="admin-stat-card"><div className="admin-stat-top"><span>Processing success rate</span><Gauge size={16} /></div><strong>{summary!.success_rate.toFixed(1)}<em>%</em></strong><small>Completed jobs / terminal failures</small></article>
+            <article className="admin-stat-card"><div className="admin-stat-top"><span>Processing success rate</span><Gauge size={16} /></div><strong>{summary!.success_rate.toFixed(1)}<em>%</em></strong><small>Completed / all terminal jobs</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Avg. processing time</span><Clock3 size={16} /></div><strong>{summary!.average_processing_seconds.toFixed(1)}<em>s</em></strong><small>Across completed and failed jobs</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Delivered volume</span><HardDrive size={16} /></div><strong>{bytes(summary!.delivered_bytes)}</strong><small>{number(summary!.delivered_files)} completed file responses</small></article>
           </div>
