@@ -14,13 +14,17 @@ def test_health_endpoint():
 
 
 def test_platform_list_keeps_all_targets_visible():
+    from app.adapters.registry import adapter_registry
+
     response = client.get("/api/v1/platforms")
     assert response.status_code == 200
     platforms = response.json()["platforms"]
     assert {item["id"] for item in platforms} == {
         "youtube", "tiktok", "instagram", "facebook", "x"
     }
-    assert all(item["integration_status"] == "unavailable" for item in platforms)
+    for item in platforms:
+        expected = "available" if adapter_registry.is_available(item["id"]) else "unavailable"
+        assert item["integration_status"] == expected
 
 
 def test_inspect_recognizes_youtube_without_fetching():
@@ -109,7 +113,10 @@ def test_platform_status_reflects_registered_adapter_state(monkeypatch):
     assert statuses["tiktok"] == "unavailable"
 
 
-def test_search_returns_unavailable_when_no_adapter_is_registered():
+def test_search_returns_unavailable_when_no_adapter_is_registered(monkeypatch):
+    from app.adapters.registry import adapter_registry
+
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform_id: None)
     response = client.post(
         "/api/v1/search",
         json={"url": "https://youtu.be/dQw4w9WgXcQ"},
