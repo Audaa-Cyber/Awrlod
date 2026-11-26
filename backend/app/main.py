@@ -328,7 +328,7 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
     return DownloadJobResponse(
         job_id=job.id, status=job.status, created_at=job.created_at,
         expires_at=job.expires_at, attempts=job.attempts,
-        progress_percent=job.progress_percent,
+        progress_percent=job.progress_percent, progress_items=list(job.progress_items),
     )
 
 
