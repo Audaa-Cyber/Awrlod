@@ -286,7 +286,7 @@ def test_trusted_proxy_forwarded_ip_is_used(monkeypatch):
     monkeypatch.setenv("AWRLOD_TRUSTED_PROXY_IPS", "10.0.0.5")
     request = SimpleNamespace(
         client=SimpleNamespace(host="10.0.0.5"),
-        headers={"x-real-ip": "203.0.113.77, 10.0.0.8"},
+        headers={"x-real-ip": "203.0.113.77", "x-forwarded-for": "198.51.100.99"},
     )
     assert resolve_client_ip(request) == "203.0.113.77"
 
