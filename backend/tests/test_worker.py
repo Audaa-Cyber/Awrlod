@@ -88,7 +88,7 @@ def test_bulk_job_creates_one_zip_with_sanitized_unique_names(monkeypatch, tmp_p
         def update_bulk_progress(self, job_id, worker_id, values, *, now): self.progress.append(list(values)); return True
 
     monkeypatch.setattr(adapter_registry, "get", lambda _platform: FakeAdapter())
-    payload = [{"url": "https://example.test/one", "platform": "x", "format_id": "f1"}, {"url": "https://example.test/two", "platform": "x", "format_id": "f2"}]
+    payload = [{"url": "https://example.test/one", "platform": "x", "format_id": "f1", "height": 720}, {"url": "https://example.test/two", "platform": "x", "format_id": "f2", "height": 1080}]
     claimed = SimpleNamespace(id="bulk-job", attempts=1, canonical_url=json.dumps(payload))
     target = tmp_path / "bulk-job.part"
     store = FakeStore()
