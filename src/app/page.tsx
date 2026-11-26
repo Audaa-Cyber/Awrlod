@@ -1,31 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { siFacebook, siInstagram, siTiktok, siX, siYoutube } from "simple-icons";
 import { Check, ChevronDown, Clipboard, Link2, LockKeyhole, Menu, Moon, Search, Sun, Zap, X as CloseIcon } from "lucide-react";
 
 type PlatformId = "youtube" | "tiktok" | "instagram" | "facebook" | "x";
 type Theme = "dark" | "light";
 type SearchState = "idle" | "invalid" | "checking" | "unavailable" | "error";
 const platforms = [
-  { id: "youtube", name: "YouTube", icon: siYoutube, color: "#ff0033" },
-  { id: "tiktok", name: "TikTok", icon: siTiktok, color: "currentColor" },
-  { id: "instagram", name: "Instagram", icon: siInstagram, color: "#e4405f" },
-  { id: "facebook", name: "Facebook", icon: siFacebook, color: "#0866ff" },
-  { id: "x", name: "X", icon: siX, color: "currentColor" },
+  { id: "youtube", name: "YouTube", logo: "/brands/youtube.svg" },
+  { id: "tiktok", name: "TikTok", logo: "/brands/tiktok-dark.svg" },
+  { id: "instagram", name: "Instagram", logo: "/brands/instagram.svg" },
+  { id: "facebook", name: "Facebook", logo: "/brands/facebook.svg" },
+  { id: "x", name: "X", logo: "/brands/x.svg" },
 ] as const;
 
-function PlatformIcon({ platform }: { platform: (typeof platforms)[number] }) {
-  const path = platform.icon.path;
-  return (
-    <svg className={"platform-logo platform-logo-" + platform.id} viewBox="0 0 24 24" role="img" aria-label={platform.name} focusable="false" xmlns="http://www.w3.org/2000/svg" style={{ color: platform.color }}>
-      {platform.id === "tiktok" && <>
-        <path d={path} fill="#25F4EE" transform="translate(-0.65 0.25)" aria-hidden="true" />
-        <path d={path} fill="#FE2C55" transform="translate(0.65 -0.25)" aria-hidden="true" />
-      </>}
-      <path fill="currentColor" d={path} />
-    </svg>
-  );
+function PlatformIcon({ platform, theme = "dark" }: { platform: (typeof platforms)[number]; theme?: Theme }) {
+  const src = platform.id === "tiktok"
+    ? theme === "dark" ? "/brands/tiktok-dark.svg" : "/brands/tiktok-light.svg"
+    : platform.logo;
+  return <img className={"platform-logo platform-logo-" + platform.id} src={src} alt="" aria-hidden="true" draggable="false" />;
 }
 function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5 3.5 16 10 5 16.5V3.5Z" fill="currentColor" /></svg></span>;
@@ -117,7 +110,7 @@ export default function Home() {
                   onClick={() => setPlatformMenuOpen((open) => !open)}
                   onKeyDown={(event) => { if (event.key === "Escape") setPlatformMenuOpen(false); }}
                 >
-                  <PlatformIcon platform={selectedPlatform} />
+                  <PlatformIcon platform={selectedPlatform} theme={theme} />
                   <span>{selectedPlatform.name}</span>
                   <ChevronDown size={14} />
                 </button>
@@ -130,7 +123,7 @@ export default function Home() {
                     key={item.id}
                     onClick={() => { setPlatform(item.id); setPlatformMenuOpen(false); resetResult(); }}
                   >
-                    <PlatformIcon platform={item} />
+                    <PlatformIcon platform={item} theme={theme} />
                     <span>{item.name}</span>
                     {item.id === platform && <Check size={14} />}
                   </button>)}
@@ -142,7 +135,7 @@ export default function Home() {
               {result === "idle" && <span>By continuing, you confirm you have the right to access this content.</span>}
               {result === "checking" && <span className="feedback-progress"><span className="progress-dot" /> Checking your link…</span>}
               {(result === "invalid" || result === "error") && <span className="feedback-error">{apiMessage}</span>}
-              {result === "unavailable" && detectedPlatform && <div className="availability-message"><PlatformIcon platform={detectedPlatform} /><div><strong>{detectedPlatform.name} link recognized</strong><span>{apiMessage}</span></div><span className="status-tag">Coming later</span></div>}
+              {result === "unavailable" && detectedPlatform && <div className="availability-message"><PlatformIcon platform={detectedPlatform} theme={theme} /><div><strong>{detectedPlatform.name} link recognized</strong><span>{apiMessage}</span></div><span className="status-tag">Coming later</span></div>}
             </div>
           </section>
           <div className="hero-platforms" aria-label="Platforms">
