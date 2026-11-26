@@ -1,0 +1,248 @@
+"""Privacy-preserving daily quotas and download reservations.
+
+Only HMAC-derived identifiers are persisted. Raw IP addresses, browser tokens,
+video IDs, and submitted URLs are never written to the quota database.
+SQLite is a single-node implementation; use a shared transactional datastore
+before running multiple API replicas.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import re
+import sqlite3
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
+
+_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
+
+
+@dataclass(frozen=True, slots=True)
+class SearchQuotaResult:
+    allowed: bool
+    used: int
+    limit: int
+    remaining: int
+
+
+@dataclass(frozen=True, slots=True)
+class DownloadReservation:
+    status: Literal["reserved", "already_downloaded", "in_progress", "limit_reached"]
+    reservation_id: str | None
+    used: int
+    limit: int
+
+
+class QuotaConfigurationError(RuntimeError):
+    """Raised when quota identity hashing is not securely configured."""
+
+
+class QuotaService:
+    SEARCH_LIMIT = 20
+    UNIQUE_DOWNLOAD_LIMIT = 10
+    RESERVATION_TTL_SECONDS = 1800
+
+    def __init__(self, database_path: str, hmac_secret: str) -> None:
+        if len(hmac_secret.encode("utf-8")) < 32:
+            raise QuotaConfigurationError(
+                "AWRLOD_QUOTA_HMAC_SECRET must contain at least 32 bytes."
+            )
+        self.database_path = database_path
+        self._secret = hmac_secret.encode("utf-8")
+        if database_path != ":memory:":
+            Path(database_path).expanduser().resolve().parent.mkdir(
+                parents=True, exist_ok=True
+            )
+        self._initialize()
+
+    @classmethod
+    def from_environment(cls) -> "QuotaService":
+        return cls(
+            os.getenv("AWRLOD_QUOTA_DB_PATH", "backend/.data/quotas.sqlite3"),
+            os.getenv("AWRLOD_QUOTA_HMAC_SECRET", ""),
+        )
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.database_path, timeout=5, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout = 5000")
+        db.execute("PRAGMA foreign_keys = ON")
+        return db
+
+    def _initialize(self) -> None:
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS search_usage (
+                    identity_hash TEXT NOT NULL,
+                    quota_day TEXT NOT NULL,
+                    used INTEGER NOT NULL CHECK (used >= 0),
+                    PRIMARY KEY (identity_hash, quota_day)
+                );
+                CREATE TABLE IF NOT EXISTS download_usage (
+                    identity_hash TEXT NOT NULL,
+                    quota_day TEXT NOT NULL,
+                    video_hash TEXT NOT NULL,
+                    reservation_id TEXT NOT NULL UNIQUE,
+                    state TEXT NOT NULL CHECK (state IN ('reserved', 'completed')),
+                    expires_at REAL,
+                    PRIMARY KEY (identity_hash, quota_day, video_hash)
+                );
+                """
+            )
+
+    @staticmethod
+    def _today() -> str:
+        return datetime.now(timezone.utc).date().isoformat()
+
+    def _digest(self, purpose: str, value: str) -> str:
+        message = f"{purpose}\0{value}".encode("utf-8")
+        return hmac.new(self._secret, message, hashlib.sha256).hexdigest()
+
+    def _identity_hash(self, ip_address: str, browser_token: str | None) -> str:
+        if not ip_address or len(ip_address) > 128:
+            raise ValueError("A valid client IP address is required.")
+        if browser_token is not None and not _TOKEN_PATTERN.fullmatch(browser_token):
+            raise ValueError("Invalid browser token.")
+        return self._digest(
+            "quota-identity-v1", f"{ip_address}\0{browser_token or ''}"
+        )
+
+    @staticmethod
+    def _purge_old_days(db: sqlite3.Connection, day: str) -> None:
+        db.execute("DELETE FROM search_usage WHERE quota_day < date(?, '-7 day')", (day,))
+        db.execute("DELETE FROM download_usage WHERE quota_day < date(?, '-7 day')", (day,))
+
+    def consume_search(
+        self, ip_address: str, browser_token: str | None = None, *, quota_day: str | None = None
+    ) -> SearchQuotaResult:
+        identity = self._identity_hash(ip_address, browser_token)
+        day = quota_day or self._today()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._purge_old_days(db, day)
+            row = db.execute(
+                "SELECT used FROM search_usage WHERE identity_hash=? AND quota_day=?",
+                (identity, day),
+            ).fetchone()
+            used = int(row["used"]) if row else 0
+            if used >= self.SEARCH_LIMIT:
+                db.commit()
+                return SearchQuotaResult(False, used, self.SEARCH_LIMIT, 0)
+            db.execute(
+                """
+                INSERT INTO search_usage(identity_hash, quota_day, used)
+                VALUES (?, ?, 1)
+                ON CONFLICT(identity_hash, quota_day)
+                DO UPDATE SET used = used + 1
+                """,
+                (identity, day),
+            )
+            db.commit()
+            used += 1
+            return SearchQuotaResult(True, used, self.SEARCH_LIMIT, self.SEARCH_LIMIT - used)
+
+    @staticmethod
+    def _download_count(
+        db: sqlite3.Connection, identity: str, day: str, now: float
+    ) -> int:
+        row = db.execute(
+            """
+            SELECT COUNT(*) AS used FROM download_usage
+            WHERE identity_hash=? AND quota_day=?
+              AND (state='completed' OR (state='reserved' AND expires_at > ?))
+            """,
+            (identity, day, now),
+        ).fetchone()
+        return int(row["used"])
+
+    def reserve_download(
+        self,
+        ip_address: str,
+        video_id: str,
+        browser_token: str | None = None,
+        *,
+        quota_day: str | None = None,
+        now_epoch: float | None = None,
+    ) -> DownloadReservation:
+        if not video_id or len(video_id) > 256:
+            raise ValueError("A valid provider video ID is required.")
+        identity = self._identity_hash(ip_address, browser_token)
+        video_hash = self._digest("video-id-v1", video_id)
+        day = quota_day or self._today()
+        now = now_epoch if now_epoch is not None else datetime.now(timezone.utc).timestamp()
+        reservation_id = str(uuid.uuid4())
+        expires_at = now + self.RESERVATION_TTL_SECONDS
+
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._purge_old_days(db, day)
+            existing = db.execute(
+                """
+                SELECT state, expires_at FROM download_usage
+                WHERE identity_hash=? AND quota_day=? AND video_hash=?
+                """,
+                (identity, day, video_hash),
+            ).fetchone()
+            if existing and existing["state"] == "completed":
+                used = self._download_count(db, identity, day, now)
+                db.commit()
+                return DownloadReservation("already_downloaded", None, used, self.UNIQUE_DOWNLOAD_LIMIT)
+            if existing and existing["state"] == "reserved" and existing["expires_at"] and existing["expires_at"] > now:
+                used = self._download_count(db, identity, day, now)
+                db.commit()
+                return DownloadReservation("in_progress", None, used, self.UNIQUE_DOWNLOAD_LIMIT)
+            if existing:
+                db.execute(
+                    """
+                    DELETE FROM download_usage
+                    WHERE identity_hash=? AND quota_day=? AND video_hash=?
+                    """,
+                    (identity, day, video_hash),
+                )
+
+            used = self._download_count(db, identity, day, now)
+            if used >= self.UNIQUE_DOWNLOAD_LIMIT:
+                db.commit()
+                return DownloadReservation("limit_reached", None, used, self.UNIQUE_DOWNLOAD_LIMIT)
+
+            db.execute(
+                """
+                INSERT INTO download_usage(
+                    identity_hash, quota_day, video_hash,
+                    reservation_id, state, expires_at
+                ) VALUES (?, ?, ?, ?, 'reserved', ?)
+                """,
+                (identity, day, video_hash, reservation_id, expires_at),
+            )
+            db.commit()
+            return DownloadReservation("reserved", reservation_id, used + 1, self.UNIQUE_DOWNLOAD_LIMIT)
+
+    def complete_download(self, reservation_id: str) -> bool:
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor = db.execute(
+                """
+                UPDATE download_usage
+                SET state='completed', expires_at=NULL
+                WHERE reservation_id=? AND state='reserved'
+                """,
+                (reservation_id,),
+            )
+            db.commit()
+            return cursor.rowcount == 1
+
+    def release_download(self, reservation_id: str) -> bool:
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor = db.execute(
+                "DELETE FROM download_usage WHERE reservation_id=? AND state='reserved'",
+                (reservation_id,),
+            )
+            db.commit()
+            return cursor.rowcount == 1
