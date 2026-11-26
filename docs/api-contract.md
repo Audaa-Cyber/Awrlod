@@ -76,7 +76,7 @@ The response contains only values returned by the adapter. Awrlod must not synth
 ### Error responses
 
 - `422`: malformed, unsupported, or unsafe URL.
-- `503`: no permitted adapter is enabled for the platform.
+- `503`: no permitted adapter is enabled or quota storage is not configured.
 - `504`: adapter exceeded the 15-second discovery timeout.
 - `502`: adapter failed or returned invalid/mismatched data.
 
@@ -86,4 +86,5 @@ The response contains only values returned by the adapter. Awrlod must not synth
 - Do not add URL values to analytics or persistent storage.
 - Adapters may use only reviewed provider APIs and documented permissions.
 - Before enabling outbound requests, enforce connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, egress restrictions, strict timeouts, and response-size limits.
-- Search does not reserve download quota and does not create a download job.
+- Search consumes one of 20 daily searches after a permitted adapter is found. The counter is keyed by an HMAC digest of the direct peer IP and optional random browser token.
+- Search does not reserve download quota and does not create a download job. Download reservations are provided by the quota service for the future download-job endpoint.
