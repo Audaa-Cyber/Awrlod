@@ -198,7 +198,7 @@ export function PlatformSeoPage({ platform, slug }: { platform: PlatformLanding;
           <h2>Compare video link tools for other platforms</h2>
           <div>{Object.entries(platformLandings).filter(([otherSlug]) => otherSlug !== slug).map(([otherSlug, item]) => <Link href={"/" + otherSlug} key={otherSlug}>{item.name} video downloader <span aria-hidden="true">↗</span></Link>)}</div>
         </nav>
-        <p className="platform-seo-disclaimer">Only download content you own or have permission to save. Follow the platform's terms and applicable laws. Platform names are used to identify link sources; Awrlod is not affiliated with or endorsed by these platforms.</p>
+        <p className="platform-seo-disclaimer">Only download content you own or have permission to save. Follow the platform&apos;s terms and applicable laws. Platform names are used to identify link sources; Awrlod is not affiliated with or endorsed by these platforms.</p>
       </article>
       <footer className="platform-seo-footer"><span>© {new Date().getFullYear()} Awrlod</span><nav aria-label="Footer"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/support">Support</Link></nav></footer>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
