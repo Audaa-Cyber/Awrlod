@@ -125,3 +125,18 @@ def test_exhausted_expired_lease_is_reaped(tmp_path):
     expired = store.cleanup_expired(now=1007)
     assert expired == [(None, "quota-reservation-3")]
     assert store.get_status(job_id) == "failed"
+
+
+
+def test_download_progress_is_bounded_and_only_updated_by_active_lease(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    assert not store.update_progress(job_id, "worker-a", 45, now=1001)
+    assert store.claim_next("worker-a", now=1001, lease_seconds=60)
+    assert not store.update_progress(job_id, "worker-b", 45, now=1002)
+    assert store.update_progress(job_id, "worker-a", 47, now=1002)
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None and job.progress_percent == 47
+    assert store.update_progress(job_id, "worker-a", 150, now=1003)
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None and job.progress_percent == 99
