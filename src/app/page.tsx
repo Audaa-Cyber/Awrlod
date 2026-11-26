@@ -1,22 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check, Clipboard, Download, ExternalLink, Link2, LockKeyhole, Menu, Moon, Search, ShieldCheck, Sun, X } from "lucide-react";
+import { siFacebook, siInstagram, siTiktok, siX, siYoutube } from "simple-icons";
+import { ArrowUpRight, Check, Clipboard, ExternalLink, Link2, Menu, Moon, Search, ShieldCheck, Sun, X as CloseIcon } from "lucide-react";
 
 type PlatformId = "youtube" | "tiktok" | "instagram" | "facebook" | "x";
 type Theme = "dark" | "light";
 type SearchState = "idle" | "invalid" | "checking" | "unavailable" | "error";
 
-const platforms: { id: PlatformId; name: string; hosts: string[]; mark: string }[] = [
-  { id: "youtube", name: "YouTube", hosts: ["youtube.com", "youtu.be"], mark: "▶" },
-  { id: "tiktok", name: "TikTok", hosts: ["tiktok.com", "vm.tiktok.com"], mark: "♪" },
-  { id: "instagram", name: "Instagram", hosts: ["instagram.com"], mark: "◎" },
-  { id: "facebook", name: "Facebook", hosts: ["facebook.com", "fb.watch"], mark: "f" },
-  { id: "x", name: "X", hosts: ["x.com", "twitter.com"], mark: "𝕏" },
-];
+const platforms = [
+  { id: "youtube", name: "YouTube", host: "youtube.com", icon: siYoutube, color: "#ff0033" },
+  { id: "tiktok", name: "TikTok", host: "tiktok.com", icon: siTiktok, color: "#25f4ee" },
+  { id: "instagram", name: "Instagram", host: "instagram.com", icon: siInstagram, color: "#e4405f" },
+  { id: "facebook", name: "Facebook", host: "facebook.com", icon: siFacebook, color: "#0866ff" },
+  { id: "x", name: "X", host: "x.com", icon: siX, color: "currentColor" },
+] as const;
+
+function PlatformIcon({ platform }: { platform: (typeof platforms)[number] }) {
+  return <svg className="platform-logo" viewBox="0 0 24 24" role="img" aria-label={platform.name} focusable="false" style={{ color: platform.color }}>
+    <path fill="currentColor" d={platform.icon.path} />
+  </svg>;
+}
 
 function BrandMark() {
-  return <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>;
+  return <span className="brand-mark" aria-hidden="true"><span /><span /><span /></span>;
 }
 
 export default function Home() {
@@ -26,190 +33,172 @@ export default function Home() {
   const [selected, setSelected] = useState<PlatformId | null>(null);
   const [apiMessage, setApiMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const selectedPlatform = platforms.find((platform) => platform.id === selected);
   const light = theme === "light";
-  const selectedName = platforms.find((item) => item.id === selected)?.name;
+
+  function resetResult() {
+    setResult("idle");
+    setSelected(null);
+    setApiMessage("");
+  }
 
   async function searchLink() {
     const value = url.trim();
     if (!value) {
       setResult("invalid");
       setSelected(null);
-      setApiMessage("");
+      setApiMessage("Paste a video link before searching.");
       return;
     }
-
     setResult("checking");
     setSelected(null);
     setApiMessage("");
-
     try {
       const response = await fetch("/api/inspect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: value }),
       });
-      const payload = await response.json() as {
-        platform?: PlatformId;
-        platform_name?: string;
-        integration_status?: string;
-        message?: string;
-        detail?: string;
-      };
-
+      const payload = (await response.json()) as { platform?: PlatformId; message?: string; detail?: string };
       if (!response.ok) {
-        if (response.status === 422) {
-          setResult("invalid");
-          setApiMessage(payload.detail || "That link is invalid or unsupported.");
-        } else {
-          setResult("error");
-          setApiMessage(payload.detail || "The request could not be completed. Try again.");
-        }
+        setResult(response.status === 422 ? "invalid" : "error");
+        setApiMessage(payload.detail || "The request could not be completed. Try again.");
         return;
       }
-
-      if (payload.platform && platforms.some((item) => item.id === payload.platform)) {
+      if (payload.platform && platforms.some((platform) => platform.id === payload.platform)) {
         setSelected(payload.platform);
-        setApiMessage(payload.message || "This platform is recognized, but its integration is not available yet.");
+        setApiMessage(payload.message || "This platform is recognized, but its download integration is not enabled.");
         setResult("unavailable");
-      } else {
-        setResult("error");
-        setApiMessage("The API returned an unexpected response.");
+        return;
       }
+      setResult("error");
+      setApiMessage("The API returned an unexpected response.");
     } catch {
       setResult("error");
-      setApiMessage("Awrlod’s API could not be reached. Make sure the backend is running, then try again.");
+      setApiMessage("Awrlod’s API could not be reached. Check that the backend is running, then try again.");
     }
   }
 
   async function pasteLink() {
     try {
-      const value = await navigator.clipboard.readText();
-      if (value) {
-        setUrl(value.trim());
-        setResult("idle");
-        setSelected(null);
-        setApiMessage("");
+      const clipboardText = await navigator.clipboard.readText();
+      if (clipboardText) {
+        setUrl(clipboardText.trim());
+        resetResult();
+        document.getElementById("video-url")?.focus();
       }
-    } catch { /* Clipboard permission may be unavailable. */ }
+    } catch {
+      setApiMessage("Clipboard access is unavailable. Paste your link directly into the field.");
+    }
   }
 
   return (
     <main className={"site-shell " + (light ? "theme-light" : "theme-dark")}>
-      <div className="ambient ambient-one" />
-      <div className="ambient ambient-two" />
-
       <header className="topbar">
-        <a className="brand" href="#" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
-        <nav className={"desktop-nav " + (menuOpen ? "nav-open" : "")} aria-label="Main navigation">
-          <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
+        <a className="brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
+        <nav className={"main-nav " + (menuOpen ? "nav-open" : "")} aria-label="Main navigation">
+          <a href="#download" onClick={() => setMenuOpen(false)}>Download</a>
           <a href="#platforms" onClick={() => setMenuOpen(false)}>Platforms</a>
+          <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
           <a href="#privacy" onClick={() => setMenuOpen(false)}>Privacy</a>
         </nav>
         <div className="topbar-actions">
-          <button className="theme-toggle" type="button" onClick={() => setTheme(light ? "dark" : "light")} aria-label="Toggle color theme">
-            {light ? <Moon size={16} /> : <Sun size={16} />}
+          <a className="github-link" href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} /></a>
+          <button className="theme-toggle" type="button" onClick={() => setTheme(light ? "dark" : "light")} aria-label={light ? "Switch to Dark Technical theme" : "Switch to Raycast-inspired Light theme"} aria-pressed={light}>
+            {light ? <Moon size={16} /> : <Sun size={16} />}<span>{light ? "Dark" : "Light"}</span>
           </button>
-          <a className="github-link" href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <ExternalLink size={13} /></a>
-          <button className="mobile-menu" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation"><Menu size={19} /></button>
+          <button className="mobile-menu" type="button" onClick={() => setMenuOpen((open) => !open)} aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen}>
+            {menuOpen ? <CloseIcon size={19} /> : <Menu size={19} />}
+          </button>
         </div>
       </header>
 
-      <section className="hero">
-        <div className="hero-kicker"><span className="live-dot" /> ONE LINK. LESS FRICTION.</div>
-        <h1>Videos, without<br /><span>the runaround.</span></h1>
-        <p className="hero-copy">Drop a link. See what’s available. Get straight to it.<br className="desktop-break" /> No account, no clutter, no download history.</p>
-
-        <div className="downloader-card">
-          <div className="input-label-row"><label htmlFor="video-url">VIDEO LINK</label><span>Paste any supported link</span></div>
-          <div className={"url-input-wrap " + (result === "invalid" ? "has-error" : "")}>
-            <Link2 className="url-icon" size={18} />
-            <input
-              id="video-url"
-              type="url"
-              inputMode="url"
-              autoComplete="url"
-              spellCheck={false}
-              placeholder="https://www.youtube.com/watch?v=..."
-              value={url}
-              onChange={(event) => { setUrl(event.target.value); setResult("idle"); setSelected(null); setApiMessage(""); }}
-              onKeyDown={(event) => { if (event.key === "Enter") void searchLink(); }}
-              aria-invalid={result === "invalid"}
-              aria-describedby="search-feedback"
-            />
-            {url ? <button className="clear-input" type="button" onClick={() => { setUrl(""); setResult("idle"); setSelected(null); setApiMessage(""); }} aria-label="Clear URL"><X size={15} /></button> : <button className="paste-button" type="button" onClick={pasteLink}><Clipboard size={14} /> Paste</button>}
-            <button className="search-button" type="button" onClick={() => void searchLink()} disabled={result === "checking"}>
-              {result === "checking" ? "Checking..." : "Search"} {result === "checking" ? <Search size={15} /> : <ArrowRight size={16} />}
-            </button>
+      <div className="page-content" id="top">
+        <section className="hero" id="download" aria-labelledby="hero-title">
+          <div className="hero-copy-block">
+            <div className="eyebrow"><span className="eyebrow-mark" /> VIDEO DOWNLOADER <span className="eyebrow-divider">/</span> NO ACCOUNT REQUIRED</div>
+            <h1 id="hero-title">Your video.<br /><span>Your choice.</span></h1>
+            <p className="hero-description">One link to check what’s available. Choose a real format and keep moving. No account. No saved download history.</p>
           </div>
-          <p className={"form-message " + (result === "invalid" || result === "error" ? "error-message" : "")} id="search-feedback" role="status" aria-live="polite">
-            {result === "invalid" ? (apiMessage || "That link doesn’t look right. Check the URL and try again.")
-              : result === "error" ? apiMessage
-              : result === "checking" ? "Checking the link with Awrlod’s API..."
-              : "Only download content you own or have permission to use."}
-          </p>
-          {result === "unavailable" && selectedName && (
-            <div className="availability-panel" role="status" aria-live="polite">
-              <div className="availability-icon"><Search size={17} /></div>
-              <div><strong>{selectedName} link recognized</strong><p>{apiMessage}</p></div>
-            </div>
-          )}
-        </div>
 
-        <div className="platform-line" id="platforms">
-          <span className="platform-caption">BUILT AROUND YOUR LINKS</span>
-          <div className="platform-list">
-            {platforms.map((platform) => (
-              <button key={platform.id} type="button" className={"platform-chip " + (selected === platform.id ? "platform-active" : "")} onClick={() => { setUrl("https://" + platform.hosts[0] + "/"); setResult("idle"); setSelected(null); setApiMessage(""); document.getElementById("video-url")?.focus(); }}>
-                <span className={"platform-mark mark-" + platform.id}>{platform.mark}</span>{platform.name}
-              </button>
+          <section className="download-tool" aria-label="Video link search">
+            <div className="tool-heading">
+              <div><span className="field-label">VIDEO URL</span><p>Paste a public link from one of the platforms below.</p></div>
+              <span className="privacy-indicator"><ShieldCheck size={14} /> Private by default</span>
+            </div>
+            <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
+              <Link2 className="url-leading-icon" size={18} aria-hidden="true" />
+              <input id="video-url" type="url" inputMode="url" autoComplete="url" spellCheck={false} placeholder="https://www.youtube.com/watch?v=..." value={url}
+                onChange={(event) => { setUrl(event.target.value); resetResult(); }}
+                aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
+              {url ? (
+                <button className="paste-button" type="button" onClick={() => { setUrl(""); resetResult(); }} aria-label="Clear link"><CloseIcon size={16} /></button>
+              ) : (
+                <button className="paste-button" type="button" onClick={() => void pasteLink()}><Clipboard size={14} /><span>Paste</span></button>
+              )}
+              <button className="search-button" type="submit" disabled={result === "checking"}>{result === "checking" ? "Checking" : "Search"}<Search size={16} /></button>
+            </form>
+            <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
+              {result === "idle" && <span>Only download content you own or have permission to use.</span>}
+              {result === "checking" && <span className="feedback-progress"><span className="progress-dot" /> Checking the link with Awrlod’s API…</span>}
+              {(result === "invalid" || result === "error") && <span className="feedback-error">{apiMessage}</span>}
+              {result === "unavailable" && selectedPlatform && (
+                <div className="availability-message">
+                  <PlatformIcon platform={selectedPlatform} />
+                  <div><strong>{selectedPlatform.name} link recognized</strong><span>{apiMessage}</span></div>
+                  <span className="status-tag">Not enabled</span>
+                </div>
+              )}
+            </div>
+          </section>
+        </section>
+
+        <section className="platform-section" id="platforms" aria-labelledby="platform-title">
+          <div className="section-topline">
+            <div><span className="section-index">01 / PLATFORMS</span><h2 id="platform-title">One place for your links.</h2></div>
+            <p>Recognition is implemented. Download integrations remain disabled until a permitted access method is verified.</p>
+          </div>
+          <div className="platform-grid">
+            {platforms.map((platform, index) => (
+              <div className="platform-item" key={platform.id}>
+                <span className="platform-number">0{index + 1}</span>
+                <PlatformIcon platform={platform} />
+                <span className="platform-name">{platform.name}</span>
+                <span className="platform-status">Not enabled</span>
+              </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="preview-section" aria-label="Illustrative download interface">
-        <div className="preview-topline"><span className="preview-label"><i /> THE WORKFLOW</span><span className="preview-note">A little less complicated.</span></div>
-        <div className="preview-window">
-          <div className="window-bar"><div className="window-controls"><i /><i /><i /></div><div className="window-address"><LockKeyhole size={11} /> awrlod.com</div><div className="window-menu">•••</div></div>
-          <div className="window-content">
-            <div className="window-heading"><div><span className="window-eyebrow">YOUR DOWNLOAD</span><h2>Everything in its place.</h2></div><span className="secure-tag"><ShieldCheck size={13} /> Private by design</span></div>
-            <div className="preview-body">
-              <div className="video-placeholder"><div className="placeholder-grid" /><div className="play-button"><Download size={18} /></div><span className="placeholder-caption">VIDEO PREVIEW</span></div>
-              <div className="preview-details">
-                <div className="skeleton-line skeleton-long" /><div className="skeleton-line skeleton-short" />
-                <div className="detail-divider" />
-                <div className="format-heading"><span>AVAILABLE FORMATS</span><span>—</span></div>
-                <div className="format-placeholder">Quality options appear here <span>⌄</span></div>
-                <div className="preview-download"><Download size={14} /> Download when available</div>
-                <p className="preview-disclaimer">Illustrative preview. No media is fetched here.</p>
-              </div>
-            </div>
+        <section className="workflow-section" id="how-it-works" aria-labelledby="workflow-title">
+          <div className="section-topline workflow-heading">
+            <div><span className="section-index">02 / THE FLOW</span><h2 id="workflow-title">Nothing extra in the way.</h2></div>
+            <p>Three clear steps. No account, feed, or unnecessary metadata.</p>
           </div>
-        </div>
-        <p className="preview-footnote">Only formats returned by a verified, permitted source will be shown.</p>
-      </section>
+          <div className="workflow-steps">
+            <article className="workflow-step"><span className="step-index">01</span><div><h3>Paste a link</h3><p>Start with a public video URL from a recognized platform.</p></div></article>
+            <article className="workflow-step"><span className="step-index">02</span><div><h3>Check availability</h3><p>See the title, thumbnail, duration, and formats when a permitted integration is available.</p></div></article>
+            <article className="workflow-step"><span className="step-index">03</span><div><h3>Choose your format</h3><p>Select an actual available format and receive a temporary download.</p></div></article>
+          </div>
+        </section>
 
-      <section className="steps-section" id="how-it-works">
-        <div className="section-heading"><span className="section-eyebrow">THREE STEPS. THAT’S IT.</span><h2>From link to file.</h2></div>
-        <div className="steps-grid">
-          <article className="step-card"><span className="step-number">01</span><div className="step-icon"><Link2 size={18} /></div><h3>Drop your link</h3><p>Paste a public video URL. No sign-up or setup required.</p></article>
-          <article className="step-card"><span className="step-number">02</span><div className="step-icon"><Search size={18} /></div><h3>Check what’s available</h3><p>See video details and real format options supported by the source.</p></article>
-          <article className="step-card"><span className="step-number">03</span><div className="step-icon"><Download size={18} /></div><h3>Take it with you</h3><p>Choose an available format and download content you’re permitted to use.</p></article>
-        </div>
-      </section>
+        <section className="privacy-section" id="privacy" aria-labelledby="privacy-title">
+          <div className="privacy-heading"><span className="section-index">03 / PRIVACY</span><h2 id="privacy-title">Useful, not nosy.</h2></div>
+          <p className="privacy-description">Awrlod is designed without accounts or a permanent media library. Processing is temporary, and download history is not saved.</p>
+          <ul className="privacy-list">
+            <li><Check size={15} /> No sign-up or profiles</li>
+            <li><Check size={15} /> No persistent download history</li>
+            <li><Check size={15} /> Temporary media processing</li>
+          </ul>
+        </section>
 
-      <section className="privacy-section" id="privacy">
-        <div className="privacy-icon"><ShieldCheck size={21} /></div>
-        <div className="privacy-copy"><span className="section-eyebrow">YOUR PRIVACY ISN’T AN AFTERTHOUGHT</span><h2>Useful, not nosy.</h2><p>No accounts. No saved download history. Media is processed temporarily and removed after delivery or expiry.</p></div>
-        <div className="privacy-points"><span><Check size={14} /> No sign-up</span><span><Check size={14} /> No download history</span><span><Check size={14} /> Temporary processing</span></div>
-      </section>
-
-      <footer className="footer">
-        <a className="brand footer-brand" href="#"><BrandMark /><span>awrlod</span></a>
-        <span className="footer-note">Made to keep things simple.</span>
-        <div className="footer-links"><a href="#privacy">Privacy</a><a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <ExternalLink size={12} /></a></div>
-        <span className="copyright">© {new Date().getFullYear()} Awrlod</span>
-      </footer>
+        <footer className="footer">
+          <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
+          <span className="footer-note">A simpler way to handle video links.</span>
+          <div className="footer-links"><a href="#privacy">Privacy</a><a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">Source <ExternalLink size={12} /></a></div>
+          <span className="copyright">© {new Date().getFullYear()} Awrlod</span>
+        </footer>
+      </div>
     </main>
   );
 }
