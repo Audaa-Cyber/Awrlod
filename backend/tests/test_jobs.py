@@ -140,3 +140,14 @@ def test_download_progress_is_bounded_and_only_updated_by_active_lease(tmp_path)
     assert store.update_progress(job_id, "worker-a", 150, now=1003)
     job = store.get_owned(job_id, "owner-hash")
     assert job is not None and job.progress_percent == 99
+
+
+def test_bulk_progress_tracks_each_video_and_aggregate(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    store.claim_next("worker-a", now=1001, lease_seconds=60)
+    assert store.update_bulk_progress(job_id, "worker-a", [40, 80, 100], now=1002)
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None
+    assert job.progress_items == (40, 80, 100)
+    assert job.progress_percent == 73
