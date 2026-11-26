@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     "Content-Type": "application/json",
     "X-Awrlod-Client-Token": clientToken,
   };
-  const forwardedFor = request.headers.get("x-forwarded-for");
+  const clientIp = request.headers.get("x-real-ip");
   if (forwardedFor && forwardedFor.length <= 256) {
     headers["X-Forwarded-For"] = forwardedFor;
   }
