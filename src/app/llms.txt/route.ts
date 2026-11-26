@@ -38,6 +38,13 @@ export async function GET(request: NextRequest) {
 - [Facebook video downloader](${origin}/facebook-video-downloader): Check Facebook video link availability and actual returned formats.
 - [X video downloader](${origin}/x-video-downloader): Check video post link availability on X.
 
+## Video guides
+
+- [Video downloading guides](${origin}/guides): Practical explanations of video formats, quality, link availability, and processing.
+- [Video formats and quality explained](${origin}/guides/video-formats-and-quality): Resolution, containers, codecs, and audio/video streams.
+- [Why a video link may not work](${origin}/guides/why-video-links-fail): Common reasons a recognized URL cannot be processed.
+- [How video link processing works](${origin}/guides/how-video-link-processing-works): URL validation, source checks, format discovery, processing, and temporary delivery.
+
 ## Helpful pages
 
 - [Awrlod home](${origin}/)
