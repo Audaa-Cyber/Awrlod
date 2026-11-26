@@ -6,7 +6,60 @@ import { Check, ChevronDown, Clipboard, Link2, LockKeyhole, Menu, Moon, Search, 
 
 type PlatformId = "youtube" | "tiktok" | "instagram" | "facebook" | "x";
 type Theme = "dark" | "light";
-type SearchState = "idle" | "invalid" | "checking" | "unavailable" | "error";
+type SearchState = "idle" | "invalid" | "checking" | "unavailable" | "error" | "ready";
+type SearchFormat = {
+  format_id: string;
+  container: string;
+  video_codec: string | null;
+  audio_codec: string | null;
+  width: number | null;
+  height: number | null;
+  bitrate_kbps: number | null;
+  file_size_bytes: number | null;
+  has_video: boolean;
+  has_audio: boolean;
+};
+type SearchPayload = {
+  metadata: {
+    platform: PlatformId;
+    source_id: string;
+    title: string;
+    thumbnail_url: string | null;
+    duration_seconds: number | null;
+    creator_name: string | null;
+  };
+  formats: SearchFormat[];
+};
+
+function getBrowserClientToken(): string {
+  const storageKey = "awrlod:temporary-client-token";
+  try {
+    const existing = window.sessionStorage.getItem(storageKey);
+    if (existing && /^[A-Za-z0-9_-]{16,128}$/.test(existing)) return existing;
+    const bytes = new Uint8Array(24);
+    window.crypto.getRandomValues(bytes);
+    const token = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    window.sessionStorage.setItem(storageKey, token);
+    return token;
+  } catch {
+    const bytes = new Uint8Array(24);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+}
+
+function formatDuration(seconds: number | null): string {
+  if (seconds === null) return "Duration unavailable";
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return minutes + ":" + String(remainder).padStart(2, "0");
+}
+
+function formatFileSize(bytes: number | null): string {
+  if (bytes === null) return "Size unavailable";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
 const platforms = [
   { id: "youtube", name: "YouTube", icon: siYoutube, color: "#ff0033" },
   { id: "tiktok", name: "TikTok", icon: siTiktok, color: "currentColor" },
@@ -39,29 +92,56 @@ export default function Home() {
   const [result, setResult] = useState<SearchState>("idle");
   const [detected, setDetected] = useState<PlatformId | null>(null);
   const [apiMessage, setApiMessage] = useState("");
+  const [searchData, setSearchData] = useState<SearchPayload | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const light = theme === "light";
   const detectedPlatform = platforms.find((item) => item.id === detected);
   const selectedPlatform = platforms.find((item) => item.id === platform)!;
 
-  function resetResult() { setResult("idle"); setDetected(null); setApiMessage(""); }
+  function resetResult() { setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null); }
   async function searchLink() {
     const value = url.trim();
     if (!value) { setResult("invalid"); setApiMessage("Paste a video link before searching."); return; }
     setResult("checking"); setDetected(null); setApiMessage("");
     try {
       const response = await fetch("/api/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: value }) });
-      const payload = (await response.json()) as { platform?: PlatformId; message?: string; detail?: string };
+      const payload = (await response.json()) as {
+        platform?: PlatformId;
+        platform_name?: string;
+        integration_status?: string;
+        message?: string;
+        detail?: string;
+      };
       if (!response.ok) { setResult(response.status === 422 ? "invalid" : "error"); setApiMessage(payload.detail || "The request could not be completed. Try again."); return; }
       if (payload.platform && platforms.some((item) => item.id === payload.platform)) {
         setDetected(payload.platform);
         if (payload.platform !== platform) {
           setResult("invalid");
           setApiMessage("This link belongs to " + platforms.find((item) => item.id === payload.platform)?.name + ". Change the platform selector and search again.");
-        } else {
-          setResult("unavailable");
-          setApiMessage(payload.message || "This platform is recognized, but its download integration is not enabled yet.");
+          return;
         }
+        if (payload.integration_status !== "available") {
+          setResult("unavailable");
+          setApiMessage(payload.message || "This platform's permitted integration is not enabled yet.");
+          return;
+        }
+
+        const searchResponse = await fetch("/api/search", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Awrlod-Client-Token": getBrowserClientToken(),
+          },
+          body: JSON.stringify({ url: value }),
+        });
+        const searchPayload = (await searchResponse.json()) as SearchPayload & { detail?: string };
+        if (!searchResponse.ok) {
+          setResult(searchResponse.status === 503 ? "unavailable" : "error");
+          setApiMessage(searchPayload.detail || "Video details could not be retrieved.");
+          return;
+        }
+        setSearchData(searchPayload);
+        setResult("ready");
         return;
       }
       setResult("error"); setApiMessage("The API returned an unexpected response.");
@@ -148,6 +228,21 @@ export default function Home() {
               {result === "checking" && <span className="feedback-progress"><span className="progress-dot" /> Checking your link…</span>}
               {(result === "invalid" || result === "error") && <span className="feedback-error">{apiMessage}</span>}
               {result === "unavailable" && detectedPlatform && <div className="availability-message"><PlatformIcon platform={detectedPlatform} /><div><strong>{detectedPlatform.name} link recognized</strong><span>{apiMessage}</span></div><span className="status-tag">Coming later</span></div>}
+              {result === "ready" && searchData && <div className="search-result-card">
+                {searchData.metadata.thumbnail_url && <img className="search-result-thumb" src={searchData.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />}
+                <div className="search-result-details">
+                  <strong>{searchData.metadata.title}</strong>
+                  <span>{searchData.metadata.creator_name || "Creator unavailable"} · {formatDuration(searchData.metadata.duration_seconds)}</span>
+                  <div className="search-format-list">
+                    {searchData.formats.map((item) => <div className="search-format-item" key={item.format_id}>
+                      <strong>{item.has_video && item.height ? item.height + "p" : item.has_video ? "Video" : "Audio"}</strong>
+                      <span>{item.container.toUpperCase()} · {item.has_audio ? "Audio included" : "Video only"} · {formatFileSize(item.file_size_bytes)}</span>
+                    </div>)}
+                    {searchData.formats.length === 0 && <span>No formats are currently available from this source.</span>}
+                  </div>
+                  <span className="search-result-note">Download delivery is not enabled yet.</span>
+                </div>
+              </div>}
             </div>
           </section>
           <div className="hero-platforms" aria-label="Platforms">
