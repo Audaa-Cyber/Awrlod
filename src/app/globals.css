@@ -218,3 +218,13 @@
   .search-result-thumb{width:100px}
   .search-format-list{grid-template-columns:1fr}
 }
+
+
+.search-format-button{width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer;transition:border-color .15s ease,background .15s ease}
+.search-format-button:hover{border-color:var(--line-strong);background:var(--surface)}
+.search-format-button.is-selected{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.download-action-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;width:fit-content;margin-top:8px;padding:10px 14px;border:1px solid var(--button);border-radius:7px;background:var(--button);color:var(--button-text);font-size:12px;font-weight:600;cursor:pointer;transition:opacity .15s ease,transform .15s ease}
+.download-action-button:hover:not(:disabled){transform:translateY(-1px)}
+.download-action-button:disabled{opacity:.45;cursor:not-allowed}
+.download-job-status{display:flex;align-items:center;gap:8px;margin-top:5px;color:var(--muted);font-size:11px}
+.download-job-status a{display:inline-flex;align-items:center;gap:7px;color:var(--text);font-weight:600;text-decoration:underline;text-underline-offset:3px}
