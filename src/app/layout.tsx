@@ -68,6 +68,7 @@ const structuredData = [
     "@type": "WebApplication",
     name: "Awrlod",
     applicationCategory: "MultimediaApplication",
+    brand: { "@type": "Brand", name: "Awrlod" },
     operatingSystem: "Any",
     browserRequirements: "Requires a modern browser with JavaScript enabled.",
     description: siteDescription,
