@@ -2,6 +2,7 @@ fastapi==0.115.12
 uvicorn[standard]==0.34.2
 cryptography==44.0.3
 python-dotenv==1.2.4
+yt-dlp[default]==2026.11.23
 
 # Development and tests
 pytest==8.3.5
