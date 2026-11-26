@@ -160,7 +160,7 @@ class JobStore:
                 return None
             cursor = db.execute(
                 """UPDATE download_jobs SET status='processing', attempts=attempts+1,
-                lease_owner=?, lease_expires_at=?, heartbeat_at=?, updated_at=?
+                progress_percent=0, progress_items='[]', lease_owner=?, lease_expires_at=?, heartbeat_at=?, updated_at=?
                 WHERE id=? AND (status='queued' OR lease_expires_at <= ?)""",
                 (worker_id, now + lease_seconds, now, now, row["id"], now),
             )
