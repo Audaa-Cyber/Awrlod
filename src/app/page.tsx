@@ -27,6 +27,7 @@ type DownloadJobPayload = {
   file_size_bytes?: number | null;
   error_code?: string | null;
   progress_percent?: number;
+  progress_items?: number[];
   detail?: string;
 };
 type SearchPayload = {
@@ -334,6 +335,7 @@ export default function Home() {
                   <div className="bulk-item-details">
                     <div className="bulk-item-heading"><strong>{item.metadata.title}</strong><button type="button" onClick={() => setBulkItems((current) => current.filter((entry) => entry.key !== item.key))}>Remove</button></div>
                     <span>{platforms.find((entry) => entry.id === item.metadata.platform)?.name || item.metadata.platform} · {formatDuration(item.metadata.duration_seconds)}</span>
+                    {downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing") && <small className="bulk-item-progress">Processing{(downloadJob.progress_items?.[index] || 0) > 0 ? " · " + downloadJob.progress_items?.[index] + "%" : ""}</small>}
                     <label htmlFor={"bulk-format-" + index}>Download quality</label>
                     <select id={"bulk-format-" + index} value={item.selectedFormatId || ""} onChange={(event) => setBulkItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, selectedFormatId: event.target.value } : entry))}>
                       {item.formats.map((format) => <option key={format.format_id} value={format.format_id}>{format.has_video && format.height ? format.height + "p" : "Audio"} · {format.container.toUpperCase()} · {format.has_audio ? "Audio included" : "Video only"} · {formatFileSize(format.file_size_bytes)}</option>)}
