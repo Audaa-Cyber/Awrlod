@@ -6,10 +6,11 @@ registered, reviewed platform adapters. No adapter is enabled by default.
 import asyncio
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.platforms import PLATFORMS
+from app.quotas import QuotaConfigurationError, QuotaService
 from app.adapters.registry import adapter_registry
 from app.security import ApiHardeningMiddleware
 from app.schemas import (
@@ -93,7 +94,7 @@ async def inspect_video(request: InspectRequest) -> InspectResponse:
 
 
 @app.post("/api/v1/search", response_model=SearchResponse)
-async def search_video(request: InspectRequest) -> SearchResponse:
+async def search_video(request: InspectRequest, http_request: Request, response: Response) -> SearchResponse:
     """Return provider-supplied metadata and formats without storing the URL."""
     try:
         canonical_url, platform = validate_video_url(request.url)
@@ -105,6 +106,35 @@ async def search_video(request: InspectRequest) -> SearchResponse:
         raise HTTPException(
             status_code=503,
             detail="This platform does not have an enabled, permitted integration.",
+        )
+
+    try:
+        quota_service = QuotaService.from_environment()
+        peer_ip = http_request.client.host if http_request.client else ""
+        browser_token = http_request.headers.get("x-awrlod-client-token")
+        quota_result = await asyncio.to_thread(
+            quota_service.consume_search, peer_ip, browser_token
+        )
+    except QuotaConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Search quotas are not configured on this server.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid client identity.") from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Search quota service is temporarily unavailable.",
+        ) from exc
+
+    response.headers["X-Quota-Limit"] = str(quota_result.limit)
+    response.headers["X-Quota-Remaining"] = str(quota_result.remaining)
+    if not quota_result.allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Daily search limit reached. Try again after the UTC day resets.",
+            headers={"Retry-After": "86400"},
         )
 
     metadata_task = asyncio.create_task(adapter.get_metadata(canonical_url))
