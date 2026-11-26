@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -23,12 +24,14 @@ export async function POST(request: NextRequest) {
   }
 
   const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
-  const clientToken = request.headers.get("x-awrlod-client-token") || "";
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-
-  if (/^[A-Za-z0-9_-]{16,128}$/.test(clientToken)) {
-    headers["X-Awrlod-Client-Token"] = clientToken;
-  }
+  const existingToken = request.cookies.get("awrlod_client")?.value || "";
+  const clientToken = /^[A-Za-z0-9_-]{16,128}$/.test(existingToken)
+    ? existingToken
+    : randomBytes(24).toString("hex");
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Awrlod-Client-Token": clientToken,
+  };
 
   try {
     const backendUrl = new URL("/api/v1/search", backendOrigin);
@@ -49,18 +52,32 @@ export async function POST(request: NextRequest) {
       if (value) responseHeaders.set(name, value);
     }
 
-    return NextResponse.json(payload, {
+    const response = NextResponse.json(payload, {
       status: upstream.status,
       headers: responseHeaders,
     });
+    response.cookies.set("awrlod_client", clientToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/",
+    });
+    return response;
   } catch (error) {
     console.error(
       "[Awrlod] Backend search request failed:",
       error instanceof Error ? error.message : "Unknown connection error",
     );
-    return NextResponse.json(
+    const response = NextResponse.json(
       { detail: "The Awrlod search service is temporarily unavailable. Try again shortly." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
+    response.cookies.set("awrlod_client", clientToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/",
+    });
+    return response;
   }
 }
