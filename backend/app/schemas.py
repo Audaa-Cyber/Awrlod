@@ -21,6 +21,7 @@ class DownloadJobResponse(BaseModel):
     file_name: str | None = None
     file_size_bytes: int | None = None
     error_code: str | None = None
+    progress_percent: int = 0
 
 
 class PlatformResponse(BaseModel):
