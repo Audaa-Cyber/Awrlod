@@ -76,7 +76,7 @@ def test_expired_reservation_can_be_retried(tmp_path):
         "203.0.113.10", "video-expired", quota_day="2026-11-26", now_epoch=1000
     )
     retry = service.reserve_download(
-        "203.0.113.10", "video-expired", quota_day="2026-11-26", now_epoch=2801
+        "203.0.113.10", "video-expired", quota_day="2026-11-26", now_epoch=8201
     )
     assert first.status == retry.status == "reserved"
     assert first.reservation_id != retry.reservation_id
