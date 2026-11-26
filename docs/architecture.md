@@ -30,6 +30,7 @@ Use a modular application with independently scalable background workers. Keep m
 | FFmpeg | Merge separate audio/video streams | Implemented; required for split formats |
 | Adapter registry | Explicit registration of reviewed integrations | Empty by default |
 | Quota service | HMAC-pseudonymized daily search and download reservations | Implemented; single-node SQLite |
+| Aggregate metrics | Daily page-load, search, download, resolution, and processing-time counters | Implemented; no per-user event records |
 | Job store | Persistent state, encrypted URL payload, owner scope, lease, retry and expiry | Implemented; single-node SQLite |
 | Worker | Lease renewal, recovery, yt-dlp subprocess, ZIP batches, file-size/time limits | Implemented; local single-node only |
 | Signed delivery | HMAC token verification and private FileResponse delivery | Implemented |
