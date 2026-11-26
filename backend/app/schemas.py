@@ -7,6 +7,22 @@ class InspectRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
 
 
+class DownloadRequest(InspectRequest):
+    format_id: str = Field(min_length=1, max_length=128)
+
+
+class DownloadJobResponse(BaseModel):
+    job_id: str
+    status: str
+    created_at: float
+    expires_at: float
+    attempts: int
+    download_url: str | None = None
+    file_name: str | None = None
+    file_size_bytes: int | None = None
+    error_code: str | None = None
+
+
 class PlatformResponse(BaseModel):
     id: str
     name: str
