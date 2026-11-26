@@ -284,7 +284,7 @@ export default function Home() {
             <p className="hero-description">Paste a video link and check whether it’s currently available to process.</p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
-            <div className="download-mode-switch"><button type="button" onClick={() => setBulkMode(false)}>Single video</button><button type="button" onClick={() => setBulkMode(true)}>Bulk · up to 8</button></div>
+            <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single video</button><button type="button" className={bulkMode ? "is-active" : ""} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk · up to 8</button></div>
             {!bulkMode && <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
               <Link2 className="url-leading-icon" size={19} aria-hidden="true" />
               <label className="sr-only" htmlFor="video-url">Video link</label>
@@ -348,7 +348,7 @@ export default function Home() {
                 {downloadJob.status === "failed" && "The bulk download could not be completed. " + (downloadJob.error_code || "")}
               </div>}
             </div>}
-            <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
+            {!bulkMode && <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
               {result === "idle" && <span>By continuing, you confirm you have the right to access this content.</span>}
               {result === "checking" && <span className="feedback-progress"><span className="progress-dot" /> Checking your link…</span>}
               {(result === "invalid" || result === "error") && <span className="feedback-error">{apiMessage}</span>}
@@ -385,7 +385,7 @@ export default function Home() {
                   {downloadError && <span className="search-result-note">{downloadError}</span>}
                 </div>
               </div>}
-            </div>
+            </div>}
           </section>
           <div className="hero-platforms" aria-label="Platforms">
             {platforms.map((item) => <span className="hero-platform" key={item.id}><PlatformIcon platform={item} /><span>{item.name}</span></span>)}
