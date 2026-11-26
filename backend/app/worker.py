@@ -53,7 +53,7 @@ async def _download_asset(url: str, target: Path, max_bytes: int) -> tuple[int, 
     _validate_media_url(url)
     total = 0
     timeout = httpx.Timeout(connect=10, read=30, write=10, pool=10)
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
         async with client.stream("GET", url, headers={"Accept": "video/*,audio/*,application/octet-stream"}) as response:
             if response.status_code != 200:
                 raise ValueError("media_source_unavailable")
@@ -101,9 +101,13 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
         if adapter is None:
             raise ValueError("platform_adapter_unavailable")
         asset = await adapter.create_download_asset(claimed.canonical_url, claimed.format_id)
+        if asset.expires_at_epoch is not None and asset.expires_at_epoch <= int(time.time()):
+            raise ValueError("media_asset_expired")
         filename = _safe_filename(asset.filename, claimed.id)
         max_bytes = int(os.getenv("AWRLOD_MAX_DOWNLOAD_BYTES", str(1024 * 1024 * 1024)))
         size, content_type = await _download_asset(asset.source_url, target, max_bytes)
+        if asset.expected_size_bytes is not None and size != asset.expected_size_bytes:
+            raise ValueError("media_size_mismatch")
         target.replace(final_path)
         completed = store.complete(
             claimed.id, worker_id, file_path=str(final_path), file_name=filename,
