@@ -26,6 +26,7 @@ _METRICS = {
     "download_success",
     "download_failure",
     "download_processing_ms",
+    "download_format",
 }
 _PLATFORMS = {"all", "youtube", "tiktok", "instagram", "facebook", "x"}
 _DIMENSION = re.compile(r"^[A-Za-z0-9_-]{0,32}$")
