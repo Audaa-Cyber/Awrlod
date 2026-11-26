@@ -88,6 +88,21 @@ $env:PYTHONPATH = "backend"
 python -m pytest backend/tests -q
 ```
 
+## SEO and Google Search Console
+
+The frontend includes page titles and descriptions, canonical metadata, Open Graph and X/Twitter preview images, WebSite/WebApplication structured data, an XML sitemap, and a robots.txt route.
+
+Before deploying to a public domain:
+
+1. Set `NEXT_PUBLIC_SITE_URL` in the frontend deployment environment to the final canonical HTTPS origin, for example `https://www.example.com`. Do not include a path.
+2. Deploy the site and confirm that `/robots.txt`, `/sitemap.xml`, and `/opengraph-image` load on that domain.
+3. Add the domain to Google Search Console and complete its ownership verification.
+4. For HTML-tag verification, set `GOOGLE_SITE_VERIFICATION` to the token shown by Search Console, redeploy, and then click Verify in Search Console.
+5. Submit `https://www.example.com/sitemap.xml` in Search Console, replacing the example with the real domain.
+6. Use URL Inspection to request indexing for the homepage and important public pages.
+
+The site can prepare the verification meta tag and sitemap, but ownership verification and sitemap submission must be completed in the Search Console account. Indexing is not a guarantee of ranking or traffic. A Google Business Profile is not appropriate unless Awrlod has an eligible real-world local business.
+
 ## Project documents
 
 - [Architecture](docs/architecture.md)
