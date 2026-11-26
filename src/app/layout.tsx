@@ -4,7 +4,27 @@ import "./globals.css";
 const siteDescription =
   "Check video links from YouTube, TikTok, Instagram, Facebook and X. See real media details and available formats where permitted, with no account or saved download history.";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+function getCanonicalSiteUrl(): string | undefined {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (!configured) return undefined;
+
+  try {
+    const url = new URL(configured);
+    if (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password
+    ) {
+      return url.origin;
+    }
+  } catch {
+    // Leave metadata relative until a valid public origin is configured.
+  }
+
+  return undefined;
+}
+
+const siteUrl = getCanonicalSiteUrl();
 const metadataBase = siteUrl ? new URL(siteUrl) : undefined;
 const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
 
