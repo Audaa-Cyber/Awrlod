@@ -22,7 +22,7 @@ Use a modular application with independently scalable background workers. Keep m
 | Component | Responsibility | Status |
 |---|---|---|
 | Frontend | URL input, preview, format selection, user-facing states | Implemented UI; not connected to a media pipeline |
-| API | Request validation and platform recognition | Initial slice implemented |
+| API | Request validation, platform recognition, and adapter-backed metadata discovery | Implemented; no provider adapter enabled |
 | URL validator | HTTPS and explicit host checks | Implemented; network-free |
 | API hardening | 16 KiB streamed request limit and defensive response headers | Implemented |
 | Adapter contract | Typed metadata, format, and authorized asset interfaces | Implemented |
@@ -40,7 +40,7 @@ Use a modular application with independently scalable background workers. Keep m
 - `GET /api/v1/platforms`
 - `POST /api/v1/inspect`
 
-The inspect endpoint validates the URL against explicit platform hosts. It does not resolve DNS, follow redirects, or make outbound requests. Platform availability is calculated from the adapter registry. Since the registry starts empty, all five platforms report unavailable until a concrete adapter is registered.
+The inspect endpoint validates the URL against explicit platform hosts without outbound requests. The search endpoint delegates metadata and format discovery to a registered adapter, applies a 15-second timeout, validates the returned platform and response shape, and does not create a download asset. The registry starts empty, so all five platforms report unavailable and search returns 503 until a reviewed adapter is registered.
 
 API request bodies are limited to 16 KiB. The middleware checks declared content length and also streams bodies without a content length into a bounded buffer. API responses use `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
 
@@ -73,7 +73,7 @@ Every job must reach a terminal state. Production implementation requires worker
 | GET | /api/v1/health | Health check | Implemented |
 | GET | /api/v1/platforms | Platform availability | Implemented |
 | POST | /api/v1/inspect | Validate URL and identify platform | Implemented |
-| POST | /api/v1/search | Retrieve permitted metadata and actual formats | Planned |
+| POST | /api/v1/search | Retrieve permitted metadata and actual formats | Implemented; adapter required |
 | GET | /api/v1/jobs/{job_id} | Retrieve temporary job status | Planned |
 | POST | /api/v1/downloads | Request processing for selected format | Planned |
 | GET | /api/v1/downloads/{token} | Retrieve temporary download | Planned |
