@@ -47,5 +47,5 @@ export default async function PlatformLandingRoute({
   const { slug } = await params;
   const platform = platformLandings[slug];
   if (!platform) notFound();
-  return <PlatformSeoPage platform={platform} />;
+  return <PlatformSeoPage platform={platform} slug={slug} />;
 }
