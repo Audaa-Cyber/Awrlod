@@ -1,91 +1,65 @@
 # Awrlod API Contract
 
-**Version:** 0.2  
-**Status:** URL inspection and adapter-backed metadata discovery implemented. No concrete provider adapter is enabled.
+**Version:** 0.3  
+**Status:** Inspection, adapter-backed metadata discovery, and single-node download job lifecycle implemented. No provider adapter is enabled.
 
 ## Base path
 
 `/api/v1`
 
-## GET /health
-
-Returns service health.
-
-```json
-{
-  "status": "ok",
-  "service": "awrlod-api"
-}
-```
-
-## GET /platforms
-
-Returns all five target platforms and their adapter state. A platform is available only when its reviewed adapter is registered at startup.
-
 ## POST /inspect
 
-Validates the URL against the explicit platform host allowlist and returns the recognized platform and integration state. This endpoint does not fetch metadata or media.
+Validates the URL against the explicit platform host allowlist and returns recognized platform and integration state. It makes no outbound requests.
 
-Request:
-
-```json
-{ "url": "https://youtu.be/example" }
-```
+Request: `{"url":"https://youtu.be/example"}`
 
 ## POST /search
 
-Uses the registered adapter for the recognized platform to retrieve metadata and its actual available formats. The endpoint does not create a download asset and does not persist the submitted URL.
+Uses a registered adapter to return provider-supplied metadata and available formats. Requires the daily search quota configuration.
+
+## POST /downloads
+
+Creates a background job for a selected format. The platform must have an enabled adapter and the format ID must still be present in the adapter's current format list.
 
 Request:
 
 ```json
-{ "url": "https://youtu.be/example" }
+{"url":"https://provider.example/video","format_id":"provider-format-id"}
 ```
 
-Successful response shape:
+The Next.js server proxy must forward the HttpOnly browser session cookie as `X-Awrlod-Client-Token`. The token is not accepted from browser-controlled JSON. Successful response is HTTP 202:
 
 ```json
 {
-  "metadata": {
-    "platform": "youtube",
-    "source_id": "provider-video-id",
-    "title": "Provider supplied title",
-    "thumbnail_url": "https://cdn.example.test/thumbnail.jpg",
-    "duration_seconds": 90,
-    "creator_name": "Creator"
-  },
-  "formats": [
-    {
-      "format_id": "provider-format-id",
-      "container": "mp4",
-      "video_codec": "h264",
-      "audio_codec": "aac",
-      "width": 1920,
-      "height": 1080,
-      "bitrate_kbps": 4000,
-      "file_size_bytes": 123456,
-      "has_video": true,
-      "has_audio": true
-    }
-  ]
+  "job_id": "uuid",
+  "status": "queued",
+  "created_at": 0,
+  "expires_at": 0,
+  "attempts": 0
 }
 ```
 
-The response contains only values returned by the adapter. Awrlod must not synthesize resolutions or formats.
+Quota responses: 409 for duplicate/in-progress videos, 429 when the daily download limit is reached, 503 when adapter or durable storage is unavailable.
 
-### Error responses
+## GET /jobs/{job_id}
 
-- `422`: malformed, unsupported, or unsafe URL.
-- `429`: the daily browser-session or aggregate IP search quota has been reached.
-- `503`: no permitted adapter is enabled or quota storage is not configured.
-- `504`: adapter exceeded the 15-second discovery timeout.
-- `502`: adapter failed or returned invalid/mismatched data.
+Requires the same `X-Awrlod-Client-Token` browser session that created the job. A job belonging to another session is returned as 404.
 
-## Privacy and security notes
+States: `queued`, `processing`, `completed`, `failed`, `expired`.
 
-- Do not log request bodies or submitted URLs.
-- Do not add URL values to analytics or persistent storage.
-- Adapters may use only reviewed provider APIs and documented permissions.
-- Before enabling outbound requests, enforce connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, egress restrictions, strict timeouts, and response-size limits.
-- Search consumes one of 20 daily searches per browser session after a permitted adapter is found, with a 100-search aggregate ceiling per IP. The Next.js proxy issues a random HttpOnly session cookie and forwards its token to the API. Counters are keyed by HMAC digests, not raw IPs or browser tokens. Downloads are reserved at 10 unique videos per browser session and 50 per IP per UTC day.
-- Search does not reserve download quota and does not create a download job. Download reservations are provided by the quota service for the future download-job endpoint.
+When completed, the response includes a five-minute `download_url` and file metadata. The signed URL expires no later than the job's one-hour expiry.
+
+## GET /downloads/{signed_token}
+
+Verifies the HMAC signature and token expiry, checks that the job is completed and not expired, and streams the file from private temporary storage. The token is a bearer credential. Reverse-proxy access logs and analytics must redact this path segment.
+
+## Operational notes
+
+- The API and worker must share the same persistent SQLite files and Fernet encryption key on a single node.
+- The worker runs separately with `python -m app.worker`.
+- The worker requires exact reviewed CDN hostnames in `AWRLOD_MEDIA_HOSTS`, rejects redirects, checks public DNS answers, and enforces a configurable byte cap. Production also requires outbound egress firewall rules to prevent DNS rebinding and private-network access.
+- Job source URLs are encrypted at rest; raw URLs are not written to the quota ledger.
+- Job TTL is one hour; signed delivery tokens last at most five minutes per issuance. The worker deletes expired files and releases abandoned quota reservations.
+- Current storage and SQLite implementation is single-node only. Use shared transactional storage and a shared private media store before horizontal scaling.
+- The worker currently transfers one playable asset. FFmpeg merging of separate audio/video tracks is not implemented yet.
+- No platform can be downloaded until a documented, authorized adapter is registered.
