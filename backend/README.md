@@ -6,6 +6,9 @@ The API validates links, discovers metadata through explicitly registered adapte
 
 - Python 3.11 or newer
 - pip
+- yt-dlp 2026.11.23 (installed from the pinned requirements)
+- FFmpeg and ffprobe on the worker host (required to merge separate video/audio streams)
+- Node.js 20+ on the worker host for yt-dlp's JavaScript challenge support
 - Separate random secrets for quota HMAC, job ownership, and download-token signing (at least 32 bytes each)
 - A generated Fernet key for encrypting queued source URLs
 - Exact approved CDN hostnames in `AWRLOD_MEDIA_HOSTS`
@@ -21,7 +24,9 @@ python -m pip install -r backend/requirements.txt
 Copy-Item backend/.env.example backend/.env
 ```
 
-Edit `backend/.env` and replace the placeholder values with real secrets. Generate three separate HMAC secrets with:
+Edit `backend/.env` and replace the placeholder values with real secrets. Set `AWRLOD_YTDLP_ENABLED_PLATFORMS` to a comma-separated list of platforms for which your deployment has explicit permission to retrieve and download media. Supported IDs are `youtube`, `tiktok`, `instagram`, `facebook`, and `x`. Leave it empty by default. The adapter does not import browser cookies, accept account credentials, rotate proxies, spoof locations, or bypass DRM, authentication, paywalls, or anti-bot controls. A public URL alone does not establish download permission.
+
+Set `AWRLOD_FFMPEG_BINARY` only if FFmpeg is not on `PATH`; otherwise leave it empty. Generate three separate HMAC secrets with:
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
@@ -85,7 +90,9 @@ The Next.js search and download proxies issue or reuse the HttpOnly browser-sess
 - Download quota reservations last two hours to cover queueing and processing. Successful jobs commit the reservation; terminal failures release it.
 - SQLite and local disk are single-node only. Multi-replica production needs a shared transactional database, shared private object storage, and a distributed queue or equivalent atomic lease backend.
 - Configure the worker's outbound network egress firewall. The worker requires HTTPS and exact allowlisted media hosts, rejects non-public DNS answers, disallows redirects, and enforces a byte limit. DNS validation alone does not eliminate DNS-rebinding risk.
-- This worker currently transfers one provider-authorized media asset. Separate audio/video merging with FFmpeg is a later processing step; adapters must currently supply a single playable asset.
+- The yt-dlp adapter returns only actual formats discovered from the source. When the selected video and audio are separate streams, yt-dlp invokes FFmpeg to merge them into Matroska without re-encoding. Combined source formats are kept in their original container where possible.
+- yt-dlp is a third-party extractor, not a guarantee that every URL will work. Extractor support and platform behavior can change; private, login-only, DRM-protected, geo-restricted, or anti-bot-protected content is not supported by this integration.
+- Provider extraction happens in a subprocess for downloads, with a job timeout, file-size limit, no user/system yt-dlp config, no cookies, no proxy, and no playlist mode. Keep yt-dlp updated through reviewed dependency upgrades.
 
 ## Quotas and privacy
 
