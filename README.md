@@ -27,7 +27,7 @@ Implemented:
 - Real yt-dlp progress reporting, with no fabricated percentage or elapsed timer.
 - File-size and processing-time limits; yt-dlp runs with user/system config, cookies, proxies, and playlist mode disabled.
 - HMAC-pseudonymized search/download quotas and defensive API request limits.
-- Anonymous daily aggregate metrics for page loads, search/download outcomes, downloaded resolution, and processing time. No per-user events, raw IPs, or submitted URLs.
+- Anonymous daily aggregate metrics for public page loads, search/download outcomes, downloaded resolution, and processing time. No per-user events, raw IPs, or submitted URLs.\n- Private `/admin` console with environment-configured administrator credentials, signed HttpOnly sessions, aggregate analytics charts, queue/storage visibility, and privacy status. The console is not linked from public navigation or indexed.
 - Per-video quota reservations for batches, bounded ZIP size/runtime, safe archive filenames, and cleanup of temporary batch files.
 - Tests for format selection, stream merging arguments, progress parsing, bulk ZIP packaging, batch limits, metadata cache, extractor/platform matching, and registration gates.
 
