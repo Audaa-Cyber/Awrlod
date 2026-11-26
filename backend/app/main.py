@@ -236,6 +236,10 @@ async def search_video(request: InspectRequest, http_request: Request, response:
         raise HTTPException(status_code=502, detail="The platform integration returned invalid video details.") from exc
 
 
+def _video_quota_key(platform_id: str, source_id: str) -> str:
+    return hashlib.sha256((platform_id + ":" + source_id).encode("utf-8")).hexdigest()
+
+
 def _job_owner_hash(browser_token: str | None) -> str:
     if not browser_token or not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", browser_token):
         raise HTTPException(status_code=400, detail="A valid browser session is required.")
@@ -285,7 +289,7 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
         reservation = await asyncio.to_thread(
             quota_service.reserve_download,
             resolve_client_ip(http_request),
-            f"{platform.id}:{metadata.source_id}",
+            _video_quota_key(platform.id, metadata.source_id),
             browser_token,
         )
     except QuotaConfigurationError as exc:
@@ -371,7 +375,7 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
         if selected is None:
             raise HTTPException(status_code=422, detail="One selected format is no longer available. Search that video again.")
         entry["height"] = selected.height or 0
-        quota_video_ids.append(str(entry["platform"]) + ":" + metadata.source_id)
+        quota_video_ids.append(_video_quota_key(str(entry["platform"]), metadata.source_id))
     try:
         quota_service = QuotaService.from_environment()
         store = JobStore.from_environment()
