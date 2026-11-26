@@ -65,8 +65,13 @@ export default function Home() {
         return;
       }
       setResult("error"); setApiMessage("The API returned an unexpected response.");
-    } catch {
-      setResult("error"); setApiMessage("Awrlod’s API could not be reached. Check that the backend is running, then try again.");
+    } catch (error) {
+      setResult("error");
+      setApiMessage(
+        error instanceof Error
+          ? "The request failed: " + error.message
+          : "The app could not reach its API route. Restart the Next.js server and try again.",
+      );
     }
   }
   async function pasteLink() {
@@ -177,7 +182,7 @@ export default function Home() {
           <div className="section-heading"><div><span className="section-kicker">FORMATS & QUALITY</span><h2>Choose from what’s really there.</h2></div><p></p></div>
           <div className="format-grid">
             <article className="format-item"><span className="format-label">VIDEO QUALITY</span><h3>Available resolutions</h3><p>Available resolutions depend on the video. Only qualities actually provided by the source should be offered.</p></article>
-            <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Available file formats will be shown before you download. A video won't be advertised in a quality it doesn't have.</p></article>
+            <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Available file formats will be shown before you download. A video won&apos;t be advertised in a quality it doesn't have.</p></article>
             <article className="format-item"><span className="format-label">MEDIA PROCESSING</span><h3>Keep the original quality</h3><p>When a source provides separate audio and video, Awrlod can combine them while preserving the available quality.</p></article>
           </div>
         </section>
@@ -195,10 +200,10 @@ export default function Home() {
             <details><summary>How do I use Awrlod?</summary><p>Copy the video link, paste it into the box, choose the platform and select Search. If downloading is supported for that video, the available options will appear here.</p></details>
             <details><summary>Can I download videos right now?</summary><p>Not yet. Awrlod can currently recognize links from the platforms listed on this page, but video downloading is not active. We’ll show download options here once a supported source is ready.</p></details>
             <details><summary>Which platforms can I use?</summary><p>Awrlod currently recognizes links from YouTube, TikTok, Instagram, Facebook and X. Link recognition does not mean that video downloads are available for that platform.</p></details>
-            <details><summary>Can I choose the video quality?</summary><p>When downloads become available, you’ll be able to choose from the qualities actually provided for that video. If 1080p or 4K isn't available, it won't be offered.</p></details>
+            <details><summary>Can I choose the video quality?</summary><p>When downloads become available, you’ll be able to choose from the qualities actually provided for that video. If 1080p or 4K isn&apos;t available, it won&apos;t be offered.</p></details>
             <details><summary>Do I need to create an account?</summary><p>No. You can use Awrlod without signing up or creating a profile.</p></details>
             <details><summary>Where will my video be saved?</summary><p>When downloading is available, the file will be saved using your browser’s normal download settings. You can usually find it in your Downloads folder.</p></details>
-            <details><summary>Why isn't my link working?</summary><p>Check that the link is complete and that the video is publicly accessible. Some links may be private, restricted, removed or from a source Awrlod cannot currently process.</p></details>
+            <details><summary>Why isn&apos;t my link working?</summary><p>Check that the link is complete and that the video is publicly accessible. Some links may be private, restricted, removed or from a source Awrlod cannot currently process.</p></details>
             <details><summary>Is Awrlod free?</summary><p>Awrlod is currently being developed. We’ll publish clear pricing information if that changes.</p></details>
             <details><summary>Can I download any video I find online?</summary><p>No. Only download videos you own or have permission to save, and follow the platform’s terms and applicable laws. A public link does not automatically give you permission to download or reuse a video.</p></details>
             <details><summary>Does Awrlod keep my downloads?</summary><p>Awrlod is designed without user accounts or a permanent download history. When temporary media processing is introduced, files will be kept only as long as needed to complete the download or until they expire.</p></details>
