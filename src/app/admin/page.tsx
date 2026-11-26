@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   Activity, BarChart3, Check, ChevronDown,
   CircleHelp, Clock3, Download, Gauge, HardDrive, LayoutDashboard, LockKeyhole,
@@ -191,7 +192,7 @@ export default function AdminPage() {
 
   return <main className="admin-app">
     <aside className="admin-sidebar">
-      <a className="admin-brand" href="/"><span className="admin-brand-mark">A</span><span>awrlod<small>ADMIN CONSOLE</small></span></a>
+      <Link className="admin-brand" href="/"><span className="admin-brand-mark">A</span><span>awrlod<small>ADMIN CONSOLE</small></span></Link>
       <div className="admin-sidebar-label">WORKSPACE</div>
       <nav className="admin-side-nav" aria-label="Admin navigation">
         {nav.map(({ id, label, icon: Icon }) => <button key={id} className={section === id ? "active" : ""} onClick={() => setSection(id)}><Icon size={17} strokeWidth={1.8} />{label}{section === id && <span className="admin-nav-active" />}</button>)}
@@ -199,7 +200,7 @@ export default function AdminPage() {
       <div className="admin-sidebar-bottom">
         <div className="admin-secure-status"><span /><div><strong>Private workspace</strong><small>Session protected</small></div></div>
         <button className="admin-signout" onClick={signOut}><LogOut size={16} />Sign out</button>
-        <a href="/" className="admin-back-link">← Back to public website</a>
+        <Link href="/" className="admin-back-link">← Back to public website</Link>
       </div>
     </aside>
 
