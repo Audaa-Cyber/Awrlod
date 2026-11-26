@@ -57,7 +57,7 @@ def test_formats_include_real_combined_and_merged_streams(monkeypatch):
     formats = YtDlpAdapter._build_formats(sample_info())
     assert {item.height for item, _, _ in formats} == {1080, 720}
     full_hd = next(item for item, _, _ in formats if item.height == 1080)
-    assert full_hd.container == "mp4"
+    assert full_hd.container == "mkv"
     assert full_hd.has_video and full_hd.has_audio
     assert full_hd.file_size_bytes == 1200
     assert _decode_format_token(full_hd.format_id) == ("137", "140")
