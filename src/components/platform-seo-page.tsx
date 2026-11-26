@@ -160,7 +160,7 @@ export function PlatformSeoPage({ platform, slug }: { platform: PlatformLanding;
         <p className="platform-seo-intro">{platform.intro}</p>
 
         <section className="platform-seo-answer" aria-labelledby="platform-answer-title">
-          <h2 id="platform-answer-title">What is an {platform.name} video downloader?</h2>
+          <h2 id="platform-answer-title">What is {platform.id === "youtube" || platform.id === "tiktok" || platform.id === "facebook" ? "a" : "an"} {platform.name} video downloader?</h2>
           <p>{platform.answer}</p>
         </section>
 
@@ -186,6 +186,14 @@ export function PlatformSeoPage({ platform, slug }: { platform: PlatformLanding;
           {platform.faqs.map((faq) => <details key={faq.question}><summary>{faq.question}</summary><p>{faq.answer}</p></details>)}
         </section>
 
+        <nav className="platform-seo-related" aria-label="Related video guides">
+          <h2>Learn more about video links</h2>
+          <div>
+            <Link href="/guides/video-formats-and-quality">Video formats and quality explained <span aria-hidden="true">↗</span></Link>
+            <Link href="/guides/why-video-links-fail">Why a video link may not work <span aria-hidden="true">↗</span></Link>
+            <Link href="/guides/how-video-link-processing-works">How video link processing works <span aria-hidden="true">↗</span></Link>
+          </div>
+        </nav>
         <nav className="platform-seo-related" aria-label="Other platform downloaders">
           <h2>Compare video link tools for other platforms</h2>
           <div>{Object.entries(platformLandings).filter(([otherSlug]) => otherSlug !== slug).map(([otherSlug, item]) => <Link href={"/" + otherSlug} key={otherSlug}>{item.name} video downloader <span aria-hidden="true">↗</span></Link>)}</div>
