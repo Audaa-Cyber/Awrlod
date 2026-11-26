@@ -19,7 +19,7 @@ export async function GET(
   const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   try {
     const upstream = await fetch(
-      new URL(\`/api/v1/jobs/\${encodeURIComponent(jobId)}\`, backendOrigin),
+      new URL("/api/v1/jobs/" + encodeURIComponent(jobId), backendOrigin),
       {
         headers: { "X-Awrlod-Client-Token": clientToken },
         cache: "no-store",
@@ -32,7 +32,7 @@ export async function GET(
       if (typeof data.download_url === "string") {
         const token = data.download_url.split("/").pop() || "";
         if (/^[0-9a-f-]{36}\.\d+\.[a-f0-9]{64}$/.test(token)) {
-          data.download_url = \`/api/deliver/\${token}\`;
+          data.download_url = "/api/deliver/" + token;
         }
       }
     }
