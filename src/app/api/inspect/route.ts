@@ -1,0 +1,52 @@
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(request: NextRequest) {
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ detail: "A valid JSON request body is required." }, { status: 400 });
+  }
+
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("url" in body) ||
+    typeof body.url !== "string" ||
+    body.url.trim().length === 0 ||
+    body.url.length > 2048
+  ) {
+    return NextResponse.json({ detail: "Enter a video URL up to 2,048 characters long." }, { status: 422 });
+  }
+
+  const backendOrigin = process.env.AWRLOD_API_URL || "http://127.0.0.1:8000";
+
+  try {
+    const backendUrl = new URL("/api/v1/inspect", backendOrigin);
+    const upstream = await fetch(backendUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: body.url }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    });
+
+    const payload: unknown = await upstream.json().catch(() => ({
+      detail: "The Awrlod API returned an invalid response.",
+    }));
+
+    return NextResponse.json(payload, {
+      status: upstream.status,
+      headers: { "Cache-Control": "no-store" },
+    });
+  } catch {
+    return NextResponse.json(
+      { detail: "Awrlod’s API is unavailable. Start the backend and try again." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+}
