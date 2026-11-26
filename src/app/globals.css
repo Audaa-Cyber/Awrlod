@@ -258,3 +258,9 @@
 @media(max-width:520px){.bulk-item-card{grid-template-columns:84px minmax(0,1fr);gap:10px;padding:9px}.bulk-item-card>img{width:84px}.bulk-item-heading strong{font-size:13px}.bulk-tool>label{display:grid;gap:4px}}
 
 .bulk-item-progress{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+
+/* Light theme: hovering the single-video link field emphasizes the paste control. */
+.theme-light .url-form:hover .paste-button,
+.theme-light .url-form:focus-within .paste-button{
+  color:#000;
+}
