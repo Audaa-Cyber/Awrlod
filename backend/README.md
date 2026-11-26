@@ -41,7 +41,9 @@ python -m pytest backend/tests -q
 - `POST /api/v1/inspect` with JSON body `{"url":"https://..."}`
 - `POST /api/v1/search` with the same request body; requires a reviewed adapter registered at startup.
 
-Copy `backend/.env.example` to `backend/.env` as a reference for the backend environment variables. The backend process does not automatically load the Next.js `.env.local`; set the variables in its environment as shown above.\n\n## Daily quotas
+Copy `backend/.env.example` to `backend/.env` as a reference for the backend environment variables. The backend process does not automatically load the Next.js `.env.local`; set the variables in its environment as shown above.
+
+## Daily quotas
 
 - Metadata searches are limited to 20 per browser identity per UTC day, with a 100-search aggregate ceiling per IP.
 - The quota identity is HMAC-derived from the direct peer IP and a random browser-session token. The Next.js proxy sends the token in `X-Awrlod-Client-Token`; browsers receive it only as an HttpOnly, SameSite=Strict session cookie.
