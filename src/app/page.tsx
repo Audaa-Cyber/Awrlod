@@ -284,7 +284,8 @@ export default function Home() {
             <p className="hero-description">Paste a video link and check whether it’s currently available to process.</p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
-            <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
+            <div className="download-mode-switch"><button type="button" onClick={() => setBulkMode(false)}>Single video</button><button type="button" onClick={() => setBulkMode(true)}>Bulk · up to 8</button></div>
+            {!bulkMode && <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
               <Link2 className="url-leading-icon" size={19} aria-hidden="true" />
               <label className="sr-only" htmlFor="video-url">Video link</label>
               <input id="video-url" type="url" inputMode="url" autoComplete="url" spellCheck={false} placeholder="Paste video link here..." value={url} onChange={(event) => { setUrl(event.target.value); resetResult(); }} aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
@@ -321,7 +322,7 @@ export default function Home() {
                 </div>}
               </div>
               <button className="search-button" type="submit" disabled={result === "checking"}>{result === "checking" ? "Checking" : "Search"}<Search size={17} /></button>
-            </form>
+            </form>}
             <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
               {result === "idle" && <span>By continuing, you confirm you have the right to access this content.</span>}
               {result === "checking" && <span className="feedback-progress"><span className="progress-dot" /> Checking your link…</span>}
