@@ -157,9 +157,15 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
     full_hd = next(item for item, _, _ in adapter._build_formats(sample_info()) if item.height == 1080)
 
+    progress = []
+
+    async def on_progress(percent):
+        progress.append(percent)
+
     size, content_type, filename = asyncio.run(
         adapter.download_to_file(
-            "https://youtu.be/sample123", full_hd.format_id, target, 1024, 30
+            "https://youtu.be/sample123", full_hd.format_id, target, 1024, 30,
+            progress_callback=on_progress,
         )
     )
 
@@ -168,6 +174,9 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
     assert command[command.index("--merge-output-format") + 1] == "mkv"
     assert "--ignore-config" in command
     assert "--no-playlist" in command
+    assert "--progress" in command
+    assert "--progress-template" in command
+    assert progress == [45]
     assert size == len(b"authorized-video-data")
     assert content_type == "video/matroska"
     assert filename == "sample123.mkv"
