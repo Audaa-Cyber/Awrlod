@@ -25,11 +25,11 @@ Implemented:
 - Platform availability is derived from the registered adapter set, not hard-coded status labels.
 - API request bodies are capped at 16 KiB, including streamed requests without a declared content length.
 - API responses receive no-store and defensive browser security headers.
-- Automated tests cover URL validation, registry behavior, request limits, and response headers.
+- Adapter-backed metadata and format discovery endpoint with response validation and a 15-second timeout (no provider adapter is enabled by default).\n- Automated tests cover URL validation, registry behavior, request limits, response headers, and metadata discovery behavior.
 
 Not implemented yet:
 - Provider-specific OAuth/API clients and verified platform permissions.
-- Metadata retrieval and format discovery.
+- Concrete provider clients and live metadata retrieval (the adapter-backed API contract exists, but no provider adapter is enabled).
 - Download job orchestration and media transfer.
 - Distributed quotas, durable job state, worker isolation, FFmpeg processing, and temporary object storage.
 - Production analytics, monitoring, and deployment.
