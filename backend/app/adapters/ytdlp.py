@@ -421,7 +421,7 @@ class YtDlpAdapter(PlatformAdapter):
                     stderr_tail.extend(line)
                     if len(stderr_tail) > stderr_limit:
                         del stderr_tail[:-stderr_limit]
-                    match = re.search(rb"AW_PROGRESS:([A-Za-z0-9._-]+)\\|([0-9]+(?:\\.[0-9]+)?)", line)
+                    match = re.search(rb"AW_PROGRESS:([A-Za-z0-9._-]+)\|([0-9]+(?:\.[0-9]+)?)", line)
                     if match and progress_callback is not None:
                         stream_id = match.group(1).decode("ascii", errors="ignore")
                         percent_value = float(match.group(2))
