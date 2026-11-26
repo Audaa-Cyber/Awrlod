@@ -106,10 +106,6 @@ export default function Home() {
   const bulkJobActive = downloadJobActive;
 
   useEffect(() => {
-    void fetch("/api/metrics/visit", { method: "POST", cache: "no-store" }).catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
     const requestedPlatform = new URLSearchParams(window.location.search).get("platform");
     if (requestedPlatform && platforms.some((item) => item.id === requestedPlatform)) {
       setPlatform(requestedPlatform as PlatformId);
