@@ -102,3 +102,26 @@ def test_download_token_is_signed_and_expires(monkeypatch):
         assert False, "expired token must fail"
     except DownloadTokenError:
         pass
+
+
+def test_failed_jobs_retry_then_become_terminal(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    for attempt in range(1, 4):
+        claimed = store.claim_next(f"worker-{attempt}", now=1000 + attempt * 10, lease_seconds=5)
+        assert claimed is not None and claimed.id == job_id
+        assert store.fail(job_id, f"worker-{attempt}", "temporary_failure", now=1000 + attempt * 10 + 1)
+        expected = "failed" if attempt == 3 else "queued"
+        assert store.get_status(job_id) == expected
+
+
+def test_exhausted_expired_lease_is_reaped(tmp_path):
+    store = make_store(tmp_path)
+    job_id = store.create(
+        "owner-hash", "youtube", "format-720", "https://youtu.be/example",
+        "quota-reservation-3", max_attempts=1, now=1000,
+    )
+    assert store.claim_next("worker-a", now=1001, lease_seconds=5)
+    expired = store.cleanup_expired(now=1007)
+    assert expired == [(None, "quota-reservation-3")]
+    assert store.get_status(job_id) == "failed"
