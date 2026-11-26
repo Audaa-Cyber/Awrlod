@@ -231,5 +231,9 @@ class JobStore:
                   (status='processing' AND lease_expires_at <= ? AND attempts >= max_attempts)""",
                 (now, now, now, now),
             )
+            db.execute(
+                "DELETE FROM download_jobs WHERE status IN ('expired', 'failed') AND expires_at < ?",
+                (now - 86400,),
+            )
             db.commit()
         return [(row["file_path"], row["quota_reservation_id"]) for row in rows]
