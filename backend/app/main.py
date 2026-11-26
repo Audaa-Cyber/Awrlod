@@ -8,6 +8,7 @@ import ipaddress
 import hashlib
 import hmac
 import os
+import json
 import re
 import time
 from pathlib import Path
@@ -28,6 +29,7 @@ from app.security import ApiHardeningMiddleware
 from app.schemas import (
     DownloadJobResponse,
     DownloadRequest,
+    BulkDownloadRequest,
     InspectRequest,
     InspectResponse,
     PlatformResponse,
@@ -329,6 +331,59 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
         progress_percent=job.progress_percent,
     )
 
+
+@app.post("/api/v1/bulk-downloads", response_model=DownloadJobResponse, status_code=202)
+async def create_bulk_download(request: BulkDownloadRequest, http_request: Request) -> DownloadJobResponse:
+    """Queue up to eight independently selected videos as one ZIP download."""
+    prepared: list[dict[str, str]] = []
+    reservations: list[str] = []
+    quota_service = QuotaService.from_environment()
+    store = JobStore.from_environment()
+    browser_token = http_request.headers.get("x-awrlod-client-token")
+    owner_hash = _job_owner_hash(browser_token)
+    peer_ip = resolve_client_ip(http_request)
+    try:
+        for item in request.items:
+            canonical_url, platform = validate_video_url(item.url)
+            adapter = adapter_registry.get(platform.id)
+            if adapter is None:
+                raise HTTPException(status_code=503, detail="A selected platform has no enabled download integration.")
+            formats = await asyncio.wait_for(adapter.get_formats(canonical_url), timeout=15)
+            if not any(option.format_id == item.format_id for option in formats):
+                raise HTTPException(status_code=422, detail="One selected format is no longer available. Search that video again.")
+            video_hash = hashlib.sha256(canonical_url.encode("utf-8")).hexdigest()
+            reservation = await asyncio.to_thread(quota_service.reserve_download, peer_ip, video_hash, browser_token)
+            if reservation.status != "reserved" or not reservation.reservation_id:
+                status_code = 429 if reservation.status == "limit_reached" else 409
+                detail = "Daily download limit reached." if status_code == 429 else "One selected video was already downloaded or is processing."
+                raise HTTPException(status_code=status_code, detail=detail)
+            reservations.append(reservation.reservation_id)
+            prepared.append({"url": canonical_url, "platform": platform.id, "format_id": item.format_id})
+    except HTTPException:
+        for reservation_id in reservations:
+            await asyncio.to_thread(quota_service.release_download, reservation_id)
+        raise
+    except InvalidVideoURL as exc:
+        for reservation_id in reservations:
+            await asyncio.to_thread(quota_service.release_download, reservation_id)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except TimeoutError as exc:
+        for reservation_id in reservations:
+            await asyncio.to_thread(quota_service.release_download, reservation_id)
+        raise HTTPException(status_code=504, detail="A platform took too long to verify a selected format.") from exc
+    except Exception as exc:
+        for reservation_id in reservations:
+            await asyncio.to_thread(quota_service.release_download, reservation_id)
+        raise HTTPException(status_code=502, detail="Could not verify all selected video formats.") from exc
+    try:
+        job_id = await asyncio.to_thread(store.create, owner_hash, "__bulk__", "__bulk__", json.dumps(prepared, separators=(",", ":")), ",".join(reservations), now=time.time())
+        job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
+        assert job is not None
+        return DownloadJobResponse(job_id=job.id, status=job.status, created_at=job.created_at, expires_at=job.expires_at, attempts=job.attempts, progress_percent=job.progress_percent)
+    except Exception as exc:
+        for reservation_id in reservations:
+            await asyncio.to_thread(quota_service.release_download, reservation_id)
+        raise HTTPException(status_code=503, detail="Bulk download storage is unavailable.") from exc
 
 @app.get("/api/v1/jobs/{job_id}", response_model=DownloadJobResponse)
 async def get_download_job(job_id: str, http_request: Request) -> DownloadJobResponse:
