@@ -17,6 +17,8 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+from app.paths import backend_data_path
 from typing import Literal
 
 _TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
@@ -67,7 +69,7 @@ class QuotaService:
     @classmethod
     def from_environment(cls) -> "QuotaService":
         return cls(
-            os.getenv("AWRLOD_QUOTA_DB_PATH", "backend/.data/quotas.sqlite3"),
+            backend_data_path("AWRLOD_QUOTA_DB_PATH", ".data/quotas.sqlite3"),
             os.getenv("AWRLOD_QUOTA_HMAC_SECRET", ""),
         )
 
