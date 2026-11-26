@@ -47,6 +47,10 @@ A public URL is not proof of permission to download or reuse its content. No pla
 - Adapter contracts: typed asynchronous Python interfaces.
 - Current storage: SQLite and private local temporary files for single-node development; PostgreSQL and private object storage are required for multi-node production.
 
+## Container deployment
+
+A single-node Docker Compose deployment is provided for a Linux VM. It runs the Next.js app, FastAPI API, and worker with a shared private data volume. It is not a multi-node or million-visitor setup. Follow [the deployment guide](docs/deployment.md) and enforce the documented outbound egress policy before enabling provider integrations.
+
 ## Local development
 
 ### Frontend
@@ -86,6 +90,7 @@ python -m pytest backend/tests -q
 ## Project documents
 
 - [Architecture](docs/architecture.md)
+- [Single-node deployment](docs/deployment.md)
 - [API contract](docs/api-contract.md)
 - [Provider integration checklist](docs/provider-integration-checklist.md)
 - [UI design system](docs/ui-design-system.md)
