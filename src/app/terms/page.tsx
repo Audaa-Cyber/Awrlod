@@ -3,7 +3,8 @@ import { LegalPage } from "@/components/legal-page";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
-  description: "Rules for using Awrlod responsibly, including content permissions, platform rules, and prohibited activity.",
+  description: "Read Awrlod's terms for permitted video downloads, content ownership, platform rules, fair-use limits, and prohibited activity.",
+  alternates: { canonical: "/terms" },
   robots: { index: true, follow: true },
 };
 
