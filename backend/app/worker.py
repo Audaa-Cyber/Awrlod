@@ -101,7 +101,7 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
     if not isinstance(items, list) or not 1 <= len(items) <= 8:
         raise ValueError("bulk_job_item_count_invalid")
     max_total = int(os.getenv("AWRLOD_MAX_BULK_DOWNLOAD_BYTES", str(2 * 1024 * 1024 * 1024)))
-    staging = target.parent / (claimed.id + "-bulk")
+    staging = target.parent / (claimed.id + "-bulk-" + str(claimed.attempts))
     staging.mkdir(mode=0o700, parents=True, exist_ok=False)
     names: set[str] = set()
     total_bytes = 0
@@ -153,7 +153,9 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
             # Keep a completed file if the separate quota ledger is temporarily unavailable.
             # The reservation expires automatically; the job itself remains deliverable.
             try:
-                await asyncio.to_thread(quota_service.complete_download, claimed.quota_reservation_id)
+                for reservation_id in claimed.quota_reservation_id.split(","):
+                    if reservation_id:
+                        await asyncio.to_thread(quota_service.complete_download, reservation_id)
             except Exception:
                 pass
         else:
@@ -166,7 +168,9 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
         store.fail(claimed.id, worker_id, code, now=time.time())
         if store.get_status(claimed.id) == "failed":
             try:
-                await asyncio.to_thread(quota_service.release_download, claimed.quota_reservation_id)
+                for reservation_id in claimed.quota_reservation_id.split(","):
+                    if reservation_id:
+                        await asyncio.to_thread(quota_service.release_download, reservation_id)
             except Exception:
                 pass
     finally:
@@ -189,7 +193,9 @@ def cleanup_expired_files(store: JobStore, quota_service: QuotaService) -> int:
                 path.unlink(missing_ok=True)
                 removed += 1
         try:
-            quota_service.release_download(reservation_id)
+            for individual_id in reservation_id.split(","):
+                if individual_id:
+                    quota_service.release_download(individual_id)
         except Exception:
             # The expired job remains in the database and cleanup will retry.
             continue
