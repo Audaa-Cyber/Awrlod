@@ -1,10 +1,7 @@
 # Awrlod API Contract
 
-**Version:** 0.1  
-**Status:** Initial implementation
-
-The API currently supports URL inspection and platform availability only. It
-does not retrieve metadata, enumerate media formats, or download media.
+**Version:** 0.2  
+**Status:** URL inspection and adapter-backed metadata discovery implemented. No concrete provider adapter is enabled.
 
 ## Base path
 
@@ -23,50 +20,70 @@ Returns service health.
 
 ## GET /platforms
 
-Returns all target platforms and their integration state.
+Returns all five target platforms and their adapter state. A platform is available only when its reviewed adapter is registered at startup.
+
+## POST /inspect
+
+Validates the URL against the explicit platform host allowlist and returns the recognized platform and integration state. This endpoint does not fetch metadata or media.
+
+Request:
+
+```json
+{ "url": "https://youtu.be/example" }
+```
+
+## POST /search
+
+Uses the registered adapter for the recognized platform to retrieve metadata and its actual available formats. The endpoint does not create a download asset and does not persist the submitted URL.
+
+Request:
+
+```json
+{ "url": "https://youtu.be/example" }
+```
+
+Successful response shape:
 
 ```json
 {
-  "platforms": [
+  "metadata": {
+    "platform": "youtube",
+    "source_id": "provider-video-id",
+    "title": "Provider supplied title",
+    "thumbnail_url": "https://cdn.example.test/thumbnail.jpg",
+    "duration_seconds": 90,
+    "creator_name": "Creator"
+  },
+  "formats": [
     {
-      "id": "youtube",
-      "name": "YouTube",
-      "integration_status": "unavailable"
+      "format_id": "provider-format-id",
+      "container": "mp4",
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "width": 1920,
+      "height": 1080,
+      "bitrate_kbps": 4000,
+      "file_size_bytes": 123456,
+      "has_video": true,
+      "has_audio": true
     }
   ]
 }
 ```
 
-All five platforms are returned. Integrations remain unavailable until a
-permitted access path has been verified and implemented.
+The response contains only values returned by the adapter. Awrlod must not synthesize resolutions or formats.
 
-## POST /inspect
+### Error responses
 
-Request:
+- `422`: malformed, unsupported, or unsafe URL.
+- `503`: no permitted adapter is enabled for the platform.
+- `504`: adapter exceeded the 15-second discovery timeout.
+- `502`: adapter failed or returned invalid/mismatched data.
 
-```json
-{
-  "url": "https://youtu.be/example"
-}
-```
-
-Successful response:
-
-```json
-{
-  "platform": "youtube",
-  "platform_name": "YouTube",
-  "integration_status": "unavailable",
-  "message": "This platform is recognized, but its permitted integration is not enabled. Awrlod has not fetched or stored this URL."
-}
-```
-
-Invalid or unsupported URLs return HTTP 422 with a validation message.
-
-## Privacy and operational notes
+## Privacy and security notes
 
 - Do not log request bodies or submitted URLs.
 - Do not add URL values to analytics or persistent storage.
-- Do not treat recognition as authorization to retrieve media.
-- Future job and download endpoints require quota reservation, signed short-lived
-  tokens, temporary storage, cleanup, and worker failure recovery.
+- Adapters may use only reviewed provider APIs and documented permissions.
+- Before enabling outbound requests, enforce connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, egress restrictions, strict timeouts, and response-size limits.
+- Search does not reserve download quota and does not create a download job.
