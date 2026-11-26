@@ -291,3 +291,22 @@ def test_malformed_forwarded_ip_falls_back_to_trusted_peer(monkeypatch):
         headers={"x-forwarded-for": "not-an-ip"},
     )
     assert resolve_client_ip(request) == "10.0.0.5"
+
+
+def test_download_creation_is_unavailable_without_a_permitted_adapter():
+    response = client.post(
+        "/api/v1/downloads",
+        json={"url": "https://youtu.be/dQw4w9WgXcQ", "format_id": "720p"},
+    )
+    assert response.status_code == 503
+    assert "no enabled" in response.json()["detail"]
+
+
+def test_job_status_requires_browser_session():
+    response = client.get("/api/v1/jobs/12345678-1234-1234-1234-123456789012")
+    assert response.status_code == 400
+
+
+def test_signed_download_endpoint_rejects_invalid_token():
+    response = client.get("/api/v1/downloads/not-a-valid-token")
+    assert response.status_code == 404
