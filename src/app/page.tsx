@@ -87,7 +87,7 @@ export default function Home() {
         <section className="hero" id="download" aria-labelledby="hero-title">
           <div className="hero-copy-block">
             <span className="hero-pill"><span className="pill-dot" /> Fast. Free. No sign-up.</span>
-            <h1 id="hero-title">Download Videos<br /><span>{light ? "in Seconds." : "from Anywhere."}</span></h1>
+            <h1 id="hero-title">Download Videos<br /><span>in Seconds.</span></h1>
             <p className="hero-description">Paste a video link, choose its platform, and check what’s available. A simple way to get to the video options that matter, without creating an account.</p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
