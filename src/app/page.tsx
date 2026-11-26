@@ -458,7 +458,7 @@ export default function Home() {
             <details><summary>Why isn&apos;t my link working?</summary><p>Check that the link is complete and that the video is publicly accessible. Some links may be private, restricted, removed or from a source Awrlod cannot currently process.</p></details>
             <details><summary>Is Awrlod free?</summary><p>Awrlod is currently being developed. We’ll publish clear pricing information if that changes.</p></details>
             <details><summary>Can I download any video I find online?</summary><p>No. Only download videos you own or have permission to save, and follow the platform’s terms and applicable laws. A public link does not automatically give you permission to download or reuse a video.</p></details>
-            <details><summary>Does Awrlod keep my downloads?</summary><p>Awrlod is designed without user accounts or a permanent download history. When temporary media processing is introduced, files will be kept only as long as needed to complete the download or until they expire.</p></details>
+            <details><summary>Does Awrlod keep my downloads?</summary><p>Awrlod is designed without user accounts or a permanent download history. Temporary media files are intended to be deleted after delivery or when the associated job expires.</p></details>
           </div>
         </section>
 
@@ -484,7 +484,8 @@ export default function Home() {
                 <a href="#download">Video downloader</a>
                 <a href="#how-it-works">How it works</a>
                 <a href="#formats">Formats &amp; quality</a>
-                <a href="#faq">Frequently asked questions</a>
+                <a href="#faq">Homepage FAQ</a>
+                <a href="/faq">All questions answered</a>
                 <a href="/youtube-video-downloader">YouTube video downloader</a>
                 <a href="/tiktok-video-downloader">TikTok video downloader</a>
                 <a href="/instagram-video-downloader">Instagram video downloader</a>
