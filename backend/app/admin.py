@@ -5,6 +5,7 @@ contain aggregate counters only; operational queries return grouped counts, neve
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -186,7 +187,9 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
     _require_admin(request)
     if days not in {7, 30, 90}:
         raise HTTPException(status_code=422, detail="Choose a 7, 30, or 90 day reporting window.")
-    rows = MetricsService.from_environment().snapshot(days=days)
+    metrics = await asyncio.to_thread(MetricsService.from_environment)
+    rows = await asyncio.to_thread(metrics.snapshot, days=days)
+    operations = await asyncio.to_thread(_operational_snapshot)
     today = datetime.now(timezone.utc).date()
     start = today - timedelta(days=days - 1)
     daily: dict[str, dict[str, int]] = {}
@@ -250,6 +253,6 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         "platforms": [{"name": name, "downloads_and_searches": count} for name, count in sorted(platform.items(), key=lambda item: item[1], reverse=True)],
         "quality": [{"name": name, "downloads": count} for name, count in sorted(quality.items(), key=lambda item: item[1], reverse=True)],
         "formats": [{"name": name.upper(), "downloads": count} for name, count in sorted(formats.items(), key=lambda item: item[1], reverse=True)],
-        "operations": _operational_snapshot(),
+        "operations": operations,
         "privacy": {"mode": "aggregate_only", "event_level_records": False, "raw_urls_stored_in_analytics": False, "ip_addresses_stored_in_analytics": False},
     }
