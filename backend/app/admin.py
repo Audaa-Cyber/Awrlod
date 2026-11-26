@@ -199,7 +199,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
     platform: dict[str, int] = {}
     quality: dict[str, int] = {}
     formats: dict[str, int] = {}
-    searches = search_failures = downloads = failures = visits = 0
+    searches = search_failures = downloads = failures = visits = processed_successes = 0
     processing_total = processing_count = 0
     delivered_bytes = delivered_files = 0
     for row in rows:
@@ -217,6 +217,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
             daily[day]["failures"] += count
             platform[row["platform"]] = platform.get(row["platform"], 0) + count
         elif metric == "download_success":
+            processed_successes += count
             dimension = row["dimension"] or "Unknown"
             quality[dimension] = quality.get(dimension, 0) + count
             platform[row["platform"]] = platform.get(row["platform"], 0) + count
@@ -235,7 +236,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         elif metric == "download_processing_ms":
             processing_total += int(row["total_value"])
             processing_count += count
-    total_attempts = downloads + failures
+    total_attempts = processed_successes + failures
     return {
         "window_days": days,
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -244,7 +245,8 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
             "searches": searches + search_failures,
             "downloads": downloads,
             "download_failures": failures,
-            "success_rate": round(downloads / total_attempts * 100, 1) if total_attempts else 0,
+            "success_rate": round(processed_successes / total_attempts * 100, 1) if total_attempts else 0,
+            "processing_successes": processed_successes,
             "average_processing_seconds": round(processing_total / processing_count / 1000, 1) if processing_count else 0,
             "delivered_bytes": delivered_bytes,
             "delivered_files": delivered_files,
