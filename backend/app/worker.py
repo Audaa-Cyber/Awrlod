@@ -148,6 +148,7 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
 def cleanup_expired_files(store: JobStore, quota_service: QuotaService) -> int:
     expired = store.cleanup_expired(now=time.time())
     root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
+    root.mkdir(parents=True, exist_ok=True)
     removed = 0
     for raw_path, reservation_id in expired:
         if raw_path:
