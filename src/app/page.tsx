@@ -351,7 +351,7 @@ export default function Home() {
                 <button className="download-action-button bulk-download-button" type="button" onClick={() => void startBulkDownload()} disabled={!!downloadJob && downloadJob.status !== "failed" && downloadJob.status !== "expired"}>Download all as ZIP <Download size={15} /></button>
               </div>}
               {downloadJob && bulkItems.length > 0 && <div className="download-job-status" role="status" aria-live="polite">
-                {(downloadJob.status === "queued" || downloadJob.status === "processing") && "Processing" + ((downloadJob.progress_percent || 0) > 0 ? " · " + downloadJob.progress_percent + "%" : "")}
+                {(downloadJob.status === "queued" || downloadJob.status === "processing") && "Processing"}
                 {downloadJob.status === "completed" && "Your ZIP download is starting."}
                 {downloadJob.status === "failed" && "The bulk download could not be completed. " + (downloadJob.error_code || "")}
               </div>}
