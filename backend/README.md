@@ -59,6 +59,12 @@ The API and worker share the same SQLite paths and private media directory. Keep
 API: http://127.0.0.1:8000  
 OpenAPI docs: http://127.0.0.1:8000/api/docs
 
+## Private admin console
+
+The Next.js admin workspace is available at `/admin` and is intentionally not linked from public navigation or indexed by search engines. It uses the backend endpoints `/api/admin/login`, `/api/admin/session`, `/api/admin/analytics`, and `/api/admin/logout` through same-origin Next.js proxies. Configure `AWRLOD_ADMIN_USERNAME`, `AWRLOD_ADMIN_PASSWORD` (at least 16 characters), and a separate random `AWRLOD_ADMIN_SESSION_SECRET` (at least 32 bytes) in `backend/.env`. Never commit real credentials. Generate the session secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. The dashboard session is an HttpOnly, SameSite=Strict cookie with an eight-hour lifetime. Sign-in attempts are temporarily throttled in process memory; production ingress must also enforce a shared rate limit on `/api/admin/login`.
+
+Analytics are daily aggregate counters only, retained for 90 days. The dashboard supports 7-, 30-, and 90-day windows and shows page-load counts (not unique visitors), searches, download outcomes, selected resolution, processing time, queue states, and temporary storage size. No job rows, URLs, IP addresses, or browser tokens are returned by admin analytics. The operations panel does not claim worker uptime until a real heartbeat is instrumented.
+
 ## Container deployment
 
 See [the single-node deployment guide](../docs/deployment.md). The Compose stack uses one persistent data volume and is not horizontally scalable. Keep provider integrations disabled until permission review and host-level egress filtering are complete.
