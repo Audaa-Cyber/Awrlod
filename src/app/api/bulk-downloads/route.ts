@@ -19,10 +19,13 @@ export async function POST(request: NextRequest) {
   const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   const existingToken = request.cookies.get("awrlod_client")?.value || "";
   const clientToken = /^[A-Za-z0-9_-]{16,128}$/.test(existingToken) ? existingToken : randomBytes(24).toString("hex");
+  const headers: Record<string, string> = { "Content-Type": "application/json", "X-Awrlod-Client-Token": clientToken };
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (forwardedFor && forwardedFor.length <= 256) headers["X-Forwarded-For"] = forwardedFor;
   try {
     const upstream = await fetch(new URL("/api/v1/bulk-downloads", backendOrigin), {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Awrlod-Client-Token": clientToken },
+      headers,
       body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(60000),
     });
     const payload: unknown = await upstream.json().catch(() => ({ detail: "The Awrlod API returned an invalid response." }));
