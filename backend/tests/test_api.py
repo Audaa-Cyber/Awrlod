@@ -91,7 +91,7 @@ def test_api_responses_include_defensive_headers():
 def test_inspect_rejects_oversized_request_body():
     response = client.post(
         "/api/v1/inspect",
-        content=b'{"url":"' + (b"a" * 17000) + b'"}',
+        content=b'{"url":"' + (b"a" * 33000) + b'"}',
         headers={"content-type": "application/json"},
     )
     assert response.status_code == 413
