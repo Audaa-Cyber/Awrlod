@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { siFacebook, siInstagram, siTiktok, siX, siYoutube } from "simple-icons";
 import { Check, ChevronDown, Clipboard, Download, Link2, LockKeyhole, Menu, Moon, Search, Sun, Zap, X as CloseIcon } from "lucide-react";
 
@@ -273,12 +274,12 @@ export default function Home() {
   return (
     <main className={"site-shell " + (light ? "theme-light" : "theme-dark")}>
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
+        <a className="brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></Link>
         <nav className={"main-nav " + (menuOpen ? "nav-open" : "")} aria-label="Main navigation">
-          <a href="#download" onClick={() => setMenuOpen(false)}>Download</a>
-          <a href="#platforms" onClick={() => setMenuOpen(false)}>Supported Platforms</a>
-          <a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a>
-          <a href="/guides" onClick={() => setMenuOpen(false)}>Guides</a>
+          <a href="#download" onClick={() => setMenuOpen(false)}>Download</Link>
+          <a href="#platforms" onClick={() => setMenuOpen(false)}>Supported Platforms</Link>
+          <a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</Link>
+          <Link href="/guides" onClick={() => setMenuOpen(false)}>Guides</Link>
         </nav>
         <div className="topbar-actions">
           <button className="theme-toggle" type="button" onClick={() => setTheme(light ? "dark" : "light")} aria-label={light ? "Switch to dark theme" : "Switch to light theme"} aria-pressed={light}>
@@ -462,11 +463,11 @@ export default function Home() {
         <footer className="site-footer">
           <div className="footer-cta">
             <div><span className="footer-heading">READY WHEN YOU ARE</span><h2>Have a video link ready?</h2><p>Check what’s available in a few seconds.</p></div>
-            <a className="footer-cta-button" href="#download">Start downloading <span aria-hidden="true">↗</span></a>
+            <a className="footer-cta-button" href="#download">Start downloading <span aria-hidden="true">↗</span></Link>
           </div>
           <div className="footer-main">
             <div className="footer-identity">
-              <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
+              <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></Link>
               <p>Simple video links. Clear choices.<br />No account. No clutter.</p>
               <div className="footer-platforms" aria-label="Recognized platforms">
                 <span className="footer-platform-label">PLATFORMS</span>
@@ -478,43 +479,43 @@ export default function Home() {
             <div className="footer-nav-group">
               <span className="footer-heading">EXPLORE</span>
               <nav className="footer-links" aria-label="Explore Awrlod">
-                <a href="#download">Video downloader</a>
-                <a href="#how-it-works">How it works</a>
-                <a href="#formats">Formats &amp; quality</a>
-                <a href="#faq">Homepage FAQ</a>
-                <a href="/faq">All questions answered</a>
-                <a href="/youtube-video-downloader">YouTube video downloader</a>
-                <a href="/tiktok-video-downloader">TikTok video downloader</a>
-                <a href="/instagram-video-downloader">Instagram video downloader</a>
-                <a href="/facebook-video-downloader">Facebook video downloader</a>
-                <a href="/x-video-downloader">X video downloader</a>
-                <a href="/guides">Video guides</a>
-                <a href="/guides/video-formats-and-quality">Video formats and quality</a>
-                <a href="/guides/why-video-links-fail">Why a video link may not work</a>
+                <a href="#download">Video downloader</Link>
+                <a href="#how-it-works">How it works</Link>
+                <a href="#formats">Formats &amp; quality</Link>
+                <a href="#faq">Homepage FAQ</Link>
+                <Link href="/faq">All questions answered</Link>
+                <Link href="/youtube-video-downloader">YouTube video downloader</Link>
+                <Link href="/tiktok-video-downloader">TikTok video downloader</Link>
+                <Link href="/instagram-video-downloader">Instagram video downloader</Link>
+                <Link href="/facebook-video-downloader">Facebook video downloader</Link>
+                <Link href="/x-video-downloader">X video downloader</Link>
+                <Link href="/guides">Video guides</Link>
+                <a href="/guides/video-formats-and-quality">Video formats and quality</Link>
+                <a href="/guides/why-video-links-fail">Why a video link may not work</Link>
               </nav>
             </div>
             <div className="footer-nav-group">
               <span className="footer-heading">RESOURCES</span>
               <nav className="footer-links" aria-label="Awrlod resources">
-                <a href="/about">About Awrlod</a>
-                <a href="/support">Help &amp; support</a>
-                <a href="/sitemap">Sitemap</a>
-                <a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+                <Link href="/about">About Awrlod</Link>
+                <Link href="/support">Help &amp; support</Link>
+                <Link href="/sitemap">Sitemap</Link>
+                <a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></Link>
               </nav>
             </div>
             <div className="footer-nav-group">
               <span className="footer-heading">LEGAL</span>
               <nav className="footer-links" aria-label="Legal">
-                <a href="/privacy">Privacy policy</a>
-                <a href="/terms">Terms of service</a>
-                <a href="#privacy">Privacy-minded design</a>
+                <Link href="/privacy">Privacy policy</Link>
+                <Link href="/terms">Terms of service</Link>
+                <a href="#privacy">Privacy-minded design</Link>
               </nav>
             </div>
           </div>
           <div className="footer-bottom">
             <span>© {new Date().getFullYear()} Awrlod. All rights reserved.</span>
             <span className="footer-disclaimer">Only download content you own or have permission to save.</span>
-            <a href="#top" className="back-to-top">Back to top ↑</a>
+            <a href="#top" className="back-to-top">Back to top ↑</Link>
           </div>
         </footer>
       </div>
