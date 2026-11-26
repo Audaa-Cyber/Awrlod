@@ -104,12 +104,19 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
         adapter = adapter_registry.get(claimed.platform)
         if adapter is None:
             raise ValueError("platform_adapter_unavailable")
-        asset = await adapter.create_download_asset(claimed.canonical_url, claimed.format_id)
+        asset = await asyncio.wait_for(
+            adapter.create_download_asset(claimed.canonical_url, claimed.format_id),
+            timeout=30,
+        )
         if asset.expires_at_epoch is not None and asset.expires_at_epoch <= int(time.time()):
             raise ValueError("media_asset_expired")
         filename = _safe_filename(asset.filename, claimed.id)
         max_bytes = int(os.getenv("AWRLOD_MAX_DOWNLOAD_BYTES", str(1024 * 1024 * 1024)))
-        size, content_type = await _download_asset(asset.source_url, target, max_bytes)
+        max_job_seconds = int(os.getenv("AWRLOD_MAX_JOB_SECONDS", "900"))
+        size, content_type = await asyncio.wait_for(
+            _download_asset(asset.source_url, target, max_bytes),
+            timeout=max_job_seconds,
+        )
         if asset.expected_size_bytes is not None and size != asset.expected_size_bytes:
             raise ValueError("media_size_mismatch")
         target.replace(final_path)
