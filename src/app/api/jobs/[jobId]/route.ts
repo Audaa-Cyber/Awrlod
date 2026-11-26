@@ -27,6 +27,16 @@ export async function GET(
       },
     );
     const payload: unknown = await upstream.json().catch(() => ({ detail: "The Awrlod API returned an invalid response." }));
+    if (
+      upstream.ok &&
+      typeof payload === "object" && payload !== null &&
+      "download_url" in payload && typeof payload.download_url === "string"
+    ) {
+      const token = payload.download_url.split("/").pop() || "";
+      if (/^[0-9a-f-]{36}\\.\\d+\\.[a-f0-9]{64}$/.test(token)) {
+        payload.download_url = `/api/deliver/${token}`;
+      }
+    }
     return NextResponse.json(payload, {
       status: upstream.status,
       headers: { "Cache-Control": "no-store" },
