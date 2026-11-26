@@ -310,3 +310,66 @@ def test_job_status_requires_browser_session():
 def test_signed_download_endpoint_rejects_invalid_token():
     response = client.get("/api/v1/downloads/not-a-valid-token")
     assert response.status_code == 404
+
+
+def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch, tmp_path):
+    import time
+    from cryptography.fernet import Fernet
+
+    from app.adapters.base import MediaFormat
+    from app.adapters.registry import adapter_registry
+    from app.jobs import JobStore
+
+    encryption_key = Fernet.generate_key().decode()
+    browser_token = "browser-token-for-api-test-0001"
+    media_root = tmp_path / "media"
+    media_root.mkdir()
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-quota-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quotas.sqlite3"))
+    monkeypatch.setenv("AWRLOD_JOB_OWNER_SECRET", "test-owner-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_DOWNLOAD_TOKEN_SECRET", "test-download-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_JOB_ENCRYPTION_KEY", encryption_key)
+    monkeypatch.setenv("AWRLOD_JOB_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+    monkeypatch.setenv("AWRLOD_TEMP_STORAGE", str(media_root))
+
+    class FakeAdapter:
+        platform_id = "youtube"
+
+        async def get_formats(self, canonical_url):
+            return [MediaFormat(
+                format_id="mp4-720", container="mp4", video_codec="h264",
+                audio_codec="aac", width=1280, height=720, bitrate_kbps=1800,
+                file_size_bytes=12, has_video=True, has_audio=True,
+            )]
+
+    monkeypatch.setattr(adapter_registry, "get", lambda platform_id: FakeAdapter())
+    response = client.post(
+        "/api/v1/downloads",
+        json={"url": "https://youtu.be/dQw4w9WgXcQ", "format_id": "mp4-720"},
+        headers={"X-Awrlod-Client-Token": browser_token},
+    )
+    assert response.status_code == 202
+    job_id = response.json()["job_id"]
+    store = JobStore(str(tmp_path / "jobs.sqlite3"), encryption_key)
+    now = time.time()
+    claimed = store.claim_next("test-worker", now=now)
+    assert claimed is not None and claimed.id == job_id
+    file_path = media_root / f"{job_id}.media"
+    file_path.write_bytes(b"authorized video bytes")
+    assert store.complete(
+        job_id, "test-worker", file_path=str(file_path), file_name="clip.mp4",
+        content_type="video/mp4", file_size_bytes=file_path.stat().st_size, now=now + 1,
+    )
+
+    status = client.get(
+        f"/api/v1/jobs/{job_id}",
+        headers={"X-Awrlod-Client-Token": browser_token},
+    )
+    assert status.status_code == 200
+    download_url = status.json()["download_url"]
+    assert download_url.startswith("/api/v1/downloads/")
+
+    delivered = client.get(download_url)
+    assert delivered.status_code == 200
+    assert delivered.content == b"authorized video bytes"
+    assert "attachment" in delivered.headers["content-disposition"]
