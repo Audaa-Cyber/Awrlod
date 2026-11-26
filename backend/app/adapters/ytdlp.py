@@ -233,6 +233,28 @@ class YtDlpAdapter(PlatformAdapter):
         thumbnail = info.get("thumbnail")
         if not isinstance(thumbnail, str) or not thumbnail.startswith(("https://", "http://")):
             thumbnail = None
+        thumbnail_width = None
+        thumbnail_height = None
+        thumbnail_candidates = [
+            item for item in info.get("thumbnails", [])
+            if isinstance(item, dict)
+            and isinstance(item.get("url"), str)
+            and item["url"].startswith(("https://", "http://"))
+            and _number(item.get("width"))
+            and _number(item.get("height"))
+        ] if isinstance(info.get("thumbnails"), list) else []
+        if thumbnail_candidates:
+            best_thumbnail = max(
+                thumbnail_candidates,
+                key=lambda item: (
+                    _number(item.get("width")) or 0
+                ) * (
+                    _number(item.get("height")) or 0
+                ),
+            )
+            thumbnail = best_thumbnail["url"]
+            thumbnail_width = _number(best_thumbnail.get("width"))
+            thumbnail_height = _number(best_thumbnail.get("height"))
         creator = info.get("uploader") or info.get("channel")
         return VideoMetadata(
             platform=self.platform_id,
@@ -241,6 +263,8 @@ class YtDlpAdapter(PlatformAdapter):
             thumbnail_url=thumbnail,
             duration_seconds=duration,
             creator_name=str(creator)[:256] if creator else None,
+            thumbnail_width=thumbnail_width,
+            thumbnail_height=thumbnail_height,
         )
 
     async def get_formats(self, canonical_url: str) -> list[MediaFormat]:
