@@ -272,7 +272,7 @@
 .hero-platform-group{display:flex;flex:0 0 auto;align-items:center;gap:34px;padding-right:34px}
 .hero-platform{flex:0 0 auto}
 .hero-platforms:hover .hero-platform-track{animation-play-state:paused}
-@keyframes platform-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes platform-marquee{from{transform:translateX(-50%)}to{transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){.hero-platform-track{animation:none!important;transform:none!important}.hero-platform-group[aria-hidden="true"]{display:none}}
 @media(max-width:600px){
   /* Keep the selected platform control compact: icon only, labels remain in its menu. */
