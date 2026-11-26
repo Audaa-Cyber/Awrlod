@@ -1,99 +1,68 @@
 # Awrlod — Architecture Design
 
-**Version:** 0.4  
-**Status:** Initial API slice, adapter contracts, and request hardening implemented; media pipeline not implemented.
+**Version:** 0.5  
+**Status:** API, quota ledger, durable single-node job lifecycle, worker lease/recovery, signed delivery, and temporary cleanup implemented. Provider adapters remain disabled.
 
 ## 1. Architectural approach
 
-Use a modular application with independently scalable background workers. Keep media workloads out of request-serving web processes. Treat all external URLs, provider responses, and media files as untrusted input.
+Use a modular application with independently scalable background workers. Keep media workloads out of request-serving web processes. Treat external URLs, provider responses, and media files as untrusted input.
 
 ## 2. Stack
 
 - Frontend: Next.js, React, TypeScript.
 - Backend API: Python and FastAPI.
 - Adapter contracts: asynchronous Python interfaces and explicit registry.
-- Background jobs: Redis-backed queue, planned.
-- Persistent data: PostgreSQL, planned.
-- Media processing: FFmpeg in isolated workers, planned.
-- Media storage: private temporary object storage with lifecycle expiry, planned.
+- Durable job state: SQLite WAL for single-node development; PostgreSQL required for multi-replica production.
+- Worker: independent Python process with atomic leases and bounded media transfer.
+- Media processing: FFmpeg merging/remuxing planned; current worker transfers one playable asset.
+- Media storage: private local temporary directory for single-node development; private object storage with lifecycle expiry required for production.
 
 ## 3. Components
 
 | Component | Responsibility | Status |
 |---|---|---|
-| Frontend | URL input, preview, format selection, user-facing states | Implemented UI; not connected to a media pipeline |
-| API | Request validation, platform recognition, and adapter-backed metadata discovery | Implemented; no provider adapter enabled |
-| URL validator | HTTPS and explicit host checks | Implemented; network-free |
-| API hardening | 16 KiB streamed request limit and defensive response headers | Implemented |
-| Adapter contract | Typed metadata, format, and authorized asset interfaces | Implemented |
-| Adapter registry | Explicit registration of reviewed integrations | Implemented; empty by default |
+| Frontend | URL input, preview, format selection, user-facing states | Implemented UI; job flow not wired into page |
+| API | Validation, platform recognition, adapter-backed metadata and job endpoints | Implemented; no provider adapter enabled |
+| URL validator | HTTPS and explicit platform host checks | Implemented; network-free |
+| API hardening | 16 KiB streamed request limit and defensive headers | Implemented |
+| Adapter contract | Metadata, format, and authorized asset interfaces | Implemented |
+| Adapter registry | Explicit registration of reviewed integrations | Empty by default |
+| Quota service | HMAC-pseudonymized daily search and download reservations | Implemented; single-node SQLite |
+| Job store | Persistent state, encrypted URL payload, owner scope, lease, retry and expiry | Implemented; single-node SQLite |
+| Worker | Lease renewal, recovery, bounded authorized asset transfer | Implemented; requires registered adapter and CDN host allowlist |
+| Signed delivery | HMAC token verification and private FileResponse delivery | Implemented |
+| Cleanup | Expired job/file cleanup and abandoned quota release | Implemented in worker loop |
 | Provider clients | Documented API/OAuth communication | Not implemented |
-| Quota service | HMAC-pseudonymized daily search quota and unique-download reservation ledger | Implemented with single-node SQLite; shared production datastore still required |
-| Job queue | Processing coordination and recovery | Not implemented |
-| Worker | Authorized media transfer and processing | Not implemented |
-| Temporary storage | Short-lived media assets | Not implemented |
-| Database | Durable job state and aggregate metrics | Not implemented |
+| Frontend job experience | Create job, poll status, initiate signed delivery | Not implemented |
 
-## 4. Current API
+## 4. API and job lifecycle
 
 - `GET /api/v1/health`
 - `GET /api/v1/platforms`
 - `POST /api/v1/inspect`
+- `POST /api/v1/search`
+- `POST /api/v1/downloads`
+- `GET /api/v1/jobs/{job_id}`
+- `GET /api/v1/downloads/{signed_token}`
 
-The inspect endpoint validates the URL against explicit platform hosts without outbound requests. The search endpoint delegates metadata and format discovery to a registered adapter, applies a 15-second timeout, validates the returned platform and response shape, and does not create a download asset. The registry starts empty, so all five platforms report unavailable and search returns 503 until a reviewed adapter is registered.
+A download request revalidates the URL, verifies the selected format against the adapter's current format list, reserves quota, encrypts the canonical URL into the job record, and returns a job ID. The browser session token is never stored directly; ownership is an HMAC digest.
 
-API request bodies are limited to 16 KiB. The middleware checks declared content length and also streams bodies without a content length into a bounded buffer. API responses use `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
+The worker atomically claims queued jobs or jobs whose prior lease expired. It renews a 90-second lease while processing. Attempts are capped at three. A worker can mark a job complete only while it still owns an unexpired lease. Terminal failures release quota reservations. The worker periodically reaps expired jobs, deletes their private media files, and releases abandoned reservations.
 
-## 5. Platform adapter boundary
+Completed files are stored outside the web root. The job status endpoint issues a five-minute HMAC-signed delivery token, bounded by the job's one-hour lifetime. The delivery endpoint verifies the signature and expiry, checks the job state and storage path, then streams the file with no-store headers. Tokens are bearer credentials: redact them from reverse-proxy access logs and analytics.
 
-The adapter contract is in `backend/app/adapters/base.py`. A concrete adapter must implement:
-- `get_metadata(canonical_url)`
-- `get_formats(canonical_url)`
-- `create_download_asset(canonical_url, format_id)`
-- `close()`
+The source URL is encrypted at rest with Fernet. The encryption key must remain stable and be shared by the API and worker. Losing or rotating it without re-encrypting queued records makes those jobs unrecoverable.
 
-The registry in `backend/app/adapters/registry.py` starts empty. An adapter must not be registered until its provider approval, documented API scope, OAuth flow, security review, and contract tests are complete. The contract does not itself grant access or prove that a provider permits downloading.
+## 5. Worker network boundary
 
-A recognized URL is not authorization. No adapter may bypass authentication, DRM, paywalls, access controls, or anti-bot protections.
+The worker accepts only HTTPS media URLs on exact hostnames configured in `AWRLOD_MEDIA_HOSTS`, rejects redirects, checks DNS answers for public IP addresses, limits response size, validates media content type, and uses bounded request timeouts. This is defense in depth, not complete DNS-rebinding protection: production must enforce network-level egress rules that prevent access to private, loopback, link-local, and cloud metadata networks. Provider adapters must return only short-lived, authorized asset URLs on reviewed CDN hosts.
 
-Before any adapter makes network requests, implement connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, outbound egress restrictions, strict timeouts, response-size limits, and worker isolation. The current request-size middleware does not replace those outbound-network controls.
+The worker currently transfers a single playable asset. FFmpeg stream merging/remuxing, sandboxing, CPU/memory limits, and production object storage remain follow-up work.
 
-See [provider integration checklist](provider-integration-checklist.md).
+## 6. Platform adapter boundary
 
-## 6. Quotas and privacy
+A concrete adapter implements `get_metadata`, `get_formats`, `create_download_asset`, and `close`. The registry starts empty. Do not register an adapter until provider permissions, documented API scope, credentials, and contract tests are reviewed. Technical extractor support does not grant permission to download content.
 
-The quota service stores only HMAC-derived network/browser identity and provider video identifiers. It enforces 20 searches and 10 unique successful-download reservations per browser identity per UTC day, with aggregate ceilings of 100 searches and 50 unique downloads per IP per UTC day to limit token rotation. A download reservation is counted while active and becomes a completed unique download only after successful delivery; failed work releases the reservation. Duplicate completed or in-progress videos do not reserve another slot. Raw IPs, browser tokens, submitted URLs, and provider video IDs are not written to the quota database.
+## 7. Scaling and hosting gate
 
-The current ledger uses SQLite and is suitable only for a single API node with a persistent private volume. It is not a horizontally shared quota backend. Multi-replica production requires a shared transactional store such as PostgreSQL or Redis with atomic reservation semantics. Behind a reverse proxy, configure the ASGI server to trust forwarded client addresses only from explicitly trusted proxy IPs; never trust arbitrary X-Forwarded-For headers. The Next.js search proxy issues a cryptographically random, HttpOnly, SameSite=Strict session cookie and forwards it to the API. It is not a fingerprint and expires with the browser session. The proxy forwards the ingress X-Forwarded-For chain; the API uses it only when the direct peer matches AWRLOD_TRUSTED_PROXY_IPS. Configure that allowlist only with exact trusted proxy addresses that overwrite forwarded headers.
-
-## 7. Processing lifecycle
-
-Submitted → Validating → Rejected or Queued → Processing → Ready or Failed → Delivering → Completed or Failed → Expired.
-
-Every job must reach a terminal state. Production implementation requires worker leases, timeouts, retry limits, and recovery for abandoned jobs.
-
-## 8. Planned API
-
-| Method | Endpoint | Purpose | Status |
-|---|---|---|---|
-| GET | /api/v1/health | Health check | Implemented |
-| GET | /api/v1/platforms | Platform availability | Implemented |
-| POST | /api/v1/inspect | Validate URL and identify platform | Implemented |
-| POST | /api/v1/search | Retrieve permitted metadata and actual formats | Implemented; adapter required |
-| GET | /api/v1/jobs/{job_id} | Retrieve temporary job status | Planned |
-| POST | /api/v1/downloads | Request processing for selected format | Planned |
-| GET | /api/v1/downloads/{token} | Retrieve temporary download | Planned |
-
-## 9. Media processing rules
-
-- Prefer stream copy where compatible.
-- Merge separate audio/video streams only when required and permitted.
-- Avoid unnecessary re-encoding.
-- Enforce file-size, duration, CPU, memory, and time limits.
-- Never interpolate user input into shell commands.
-- Validate output before issuing a download link.
-- Use private storage, short-lived signed delivery tokens, and automatic lifecycle deletion.
-
-## 10. Hosting gate
-
-Verify support for the API runtime, background workers, FFmpeg, outbound networking, queue, private temporary storage, CPU/RAM, bandwidth, and execution limits before selecting a production host.
+The current SQLite job/quota stores and local media directory are single-node only. Horizontal deployment requires a shared transactional database for atomic leases and quotas, shared private object storage, distributed worker coordination, and lifecycle policies. Verify outbound networking, FFmpeg support, CPU/RAM, bandwidth, worker runtime limits, and persistent storage before selecting production hosting.
