@@ -18,25 +18,38 @@ From the repository root:
 py -m venv backend/.venv
 backend/.venv/Scripts/Activate.ps1
 python -m pip install -r backend/requirements.txt
+Copy-Item backend/.env.example backend/.env
+```
+
+Edit `backend/.env` and replace the placeholder values with real secrets. Generate three separate HMAC secrets with:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Run that command three times for `AWRLOD_QUOTA_HMAC_SECRET`, `AWRLOD_JOB_OWNER_SECRET`, and `AWRLOD_DOWNLOAD_TOKEN_SECRET`. Generate the Fernet key once with:
+
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Paste that value into `AWRLOD_JOB_ENCRYPTION_KEY`. Keep all four keys stable and private. The API and worker both load the same `backend/.env` automatically.
+
+Start the API:
+
+```powershell
 $env:PYTHONPATH = "backend"
-$env:AWRLOD_QUOTA_HMAC_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-$env:AWRLOD_JOB_OWNER_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-$env:AWRLOD_DOWNLOAD_TOKEN_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-$env:AWRLOD_JOB_ENCRYPTION_KEY = (python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
-$env:AWRLOD_QUOTA_DB_PATH = "backend/.data/quotas.sqlite3"
-$env:AWRLOD_JOB_DB_PATH = "backend/.data/jobs.sqlite3"
-$env:AWRLOD_TEMP_STORAGE = "backend/.data/media"
 uvicorn app.main:app --reload --app-dir backend
 ```
 
-Start a second terminal for the worker, activate the same environment, set the same secrets and paths, then run:
+Start the worker in a second terminal using the same virtual environment:
 
 ```powershell
 $env:PYTHONPATH = "backend"
 python -m app.worker
 ```
 
-The API and worker must share the same persistent database paths, encryption key, quota secret, and private media volume. The worker needs exact media CDN hostnames in `AWRLOD_MEDIA_HOSTS`; leave this empty until a provider adapter and its media hosts are reviewed.
+The API and worker share the same SQLite paths and private media directory. Keep `AWRLOD_MEDIA_HOSTS` empty until a provider adapter and its exact CDN hostnames are reviewed.
 
 API: http://127.0.0.1:8000  
 OpenAPI docs: http://127.0.0.1:8000/api/docs
