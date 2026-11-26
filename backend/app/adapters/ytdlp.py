@@ -184,6 +184,8 @@ class YtDlpAdapter(PlatformAdapter):
             ext = str(video.get("ext") or "mkv").lower()
             if not re.fullmatch(r"[a-z0-9]{1,8}", ext):
                 ext = "mkv"
+            # Split streams are merged into Matroska by the downloader.
+            output_container = "mkv" if audio_id else ext
             try:
                 token = _format_token(video_id, audio_id)
             except ValueError:
@@ -192,7 +194,7 @@ class YtDlpAdapter(PlatformAdapter):
             total_size = video_size + audio_size if video_size is not None and audio_size is not None else video_size
             media_format = MediaFormat(
                 format_id=token,
-                container=ext,
+                container=output_container,
                 video_codec=str(video.get("vcodec") or "") or None,
                 audio_codec=str(audio_codec or "") or None,
                 width=width,
