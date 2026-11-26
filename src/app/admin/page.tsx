@@ -227,7 +227,7 @@ export default function AdminPage() {
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Page views</span><Activity size={16} /></div><strong>{number(summary!.page_views)}</strong><small>Recorded page loads</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Searches</span><Search size={16} /></div><strong>{number(summary!.searches)}</strong><small>Successful and failed checks</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Successful downloads</span><Download size={16} /></div><strong>{number(summary!.downloads)}</strong><small>{number(summary!.download_failures)} terminal processing failures</small></article>
-            <article className="admin-stat-card"><div className="admin-stat-top"><span>Download success rate</span><Gauge size={16} /></div><strong>{summary!.success_rate.toFixed(1)}<em>%</em></strong><small>Completed / attempted downloads</small></article>
+            <article className="admin-stat-card"><div className="admin-stat-top"><span>Processing success rate</span><Gauge size={16} /></div><strong>{summary!.success_rate.toFixed(1)}<em>%</em></strong><small>Completed jobs / terminal failures</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Avg. processing time</span><Clock3 size={16} /></div><strong>{summary!.average_processing_seconds.toFixed(1)}<em>s</em></strong><small>Across completed and failed jobs</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Delivered volume</span><HardDrive size={16} /></div><strong>{bytes(summary!.delivered_bytes)}</strong><small>{number(summary!.delivered_files)} completed file responses</small></article>
           </div>
@@ -239,7 +239,7 @@ export default function AdminPage() {
             <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Selected quality</h2><p>Quality on completed processing jobs</p></div></div>
               <div className="admin-quality-list">{data.quality.length ? data.quality.map((item) => <div className="admin-quality-row" key={item.name}><span>{item.name}</span><div><i style={{ width: (summary!.downloads ? item.downloads / summary!.downloads * 100 : 0) + "%" }} /></div><strong>{number(item.downloads)}</strong></div>) : <p className="admin-empty">No quality data yet.</p>}</div>
             </article>
-            <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Delivered formats</h2><p>Observed file extensions for single downloads</p></div></div>
+            <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Prepared formats</h2><p>Observed file extensions for completed single jobs</p></div></div>
               <div className="admin-quality-list">{data.formats.length ? data.formats.map((item) => <div className="admin-quality-row" key={item.name}><span>{item.name}</span><div><i style={{ width: (data.formats.reduce((sum, entry) => sum + entry.downloads, 0) ? item.downloads / data.formats.reduce((sum, entry) => sum + entry.downloads, 0) * 100 : 0) + "%" }} /></div><strong>{number(item.downloads)}</strong></div>) : <p className="admin-empty">No format data yet. Format tracking begins with new successful single downloads.</p>}</div>
             </article>
           </div>
