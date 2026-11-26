@@ -429,3 +429,38 @@ def test_bulk_download_rejects_duplicate_links(monkeypatch):
     ]}, headers={"X-Awrlod-Client-Token": "browser-token-for-bulk-test-0001"})
     assert response.status_code == 422
     assert "duplicate" in response.json()["detail"].lower()
+
+
+def test_bulk_quota_reservations_roll_back_when_later_item_hits_limit(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from cryptography.fernet import Fernet
+    from app.adapters.base import MediaFormat
+    from app.adapters.registry import adapter_registry
+
+    monkeypatch.setenv("AWRLOD_JOB_OWNER_SECRET", "test-owner-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_JOB_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("AWRLOD_JOB_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-quota-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quotas.sqlite3"))
+
+    class FakeAdapter:
+        async def get_formats(self, canonical_url):
+            return [MediaFormat(format_id="f1", container="mp4", video_codec="h264", audio_codec="aac", width=1280, height=720, bitrate_kbps=1000, file_size_bytes=100, has_video=True, has_audio=True)]
+
+    class FakeQuota:
+        def __init__(self): self.calls = 0; self.released = []
+        def reserve_download(self, ip, video_hash, token):
+            self.calls += 1
+            if self.calls == 1: return SimpleNamespace(status="reserved", reservation_id="reservation-1")
+            return SimpleNamespace(status="limit_reached", reservation_id=None)
+        def release_download(self, reservation_id): self.released.append(reservation_id); return True
+
+    quota = FakeQuota()
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform: FakeAdapter())
+    monkeypatch.setattr("app.main.QuotaService.from_environment", lambda: quota)
+    response = client.post("/api/v1/bulk-downloads", json={"items": [
+        {"url": "https://youtu.be/video000001", "format_id": "f1"},
+        {"url": "https://youtu.be/video000002", "format_id": "f1"},
+    ]}, headers={"X-Awrlod-Client-Token": "browser-token-for-bulk-test-0001"})
+    assert response.status_code == 429
+    assert quota.released == ["reservation-1"]
