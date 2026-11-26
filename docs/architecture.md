@@ -1,7 +1,7 @@
 # Awrlod — Architecture Design
 
-**Version:** 0.3  
-**Status:** Initial API slice and adapter contracts implemented; media pipeline not implemented.
+**Version:** 0.4  
+**Status:** Initial API slice, adapter contracts, and request hardening implemented; media pipeline not implemented.
 
 ## 1. Architectural approach
 
@@ -12,7 +12,7 @@ Use a modular application with independently scalable background workers. Keep m
 - Frontend: Next.js, React, TypeScript.
 - Backend API: Python and FastAPI.
 - Adapter contracts: asynchronous Python interfaces and explicit registry.
-- Background jobs: Redis-backed queue and workers, planned.
+- Background jobs: Redis-backed queue, planned.
 - Persistent data: PostgreSQL, planned.
 - Media processing: FFmpeg in isolated workers, planned.
 - Media storage: private temporary object storage with lifecycle expiry, planned.
@@ -23,7 +23,8 @@ Use a modular application with independently scalable background workers. Keep m
 |---|---|---|
 | Frontend | URL input, preview, format selection, user-facing states | Implemented UI; not connected to a media pipeline |
 | API | Request validation and platform recognition | Initial slice implemented |
-| URL validator | HTTPS and explicit host checks | Initial network-free validation implemented |
+| URL validator | HTTPS and explicit host checks | Implemented; network-free |
+| API hardening | 16 KiB streamed request limit and defensive response headers | Implemented |
 | Adapter contract | Typed metadata, format, and authorized asset interfaces | Implemented |
 | Adapter registry | Explicit registration of reviewed integrations | Implemented; empty by default |
 | Provider clients | Documented API/OAuth communication | Not implemented |
@@ -39,7 +40,9 @@ Use a modular application with independently scalable background workers. Keep m
 - `GET /api/v1/platforms`
 - `POST /api/v1/inspect`
 
-The inspect endpoint validates the URL against explicit platform hosts. It does not resolve DNS, follow redirects, or make outbound requests.
+The inspect endpoint validates the URL against explicit platform hosts. It does not resolve DNS, follow redirects, or make outbound requests. Platform availability is calculated from the adapter registry. Since the registry starts empty, all five platforms report unavailable until a concrete adapter is registered.
+
+API request bodies are limited to 16 KiB. The middleware checks declared content length and also streams bodies without a content length into a bounded buffer. API responses use `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
 
 ## 5. Platform adapter boundary
 
@@ -53,7 +56,7 @@ The registry in `backend/app/adapters/registry.py` starts empty. An adapter must
 
 A recognized URL is not authorization. No adapter may bypass authentication, DRM, paywalls, access controls, or anti-bot protections.
 
-Before any adapter makes network requests, implement connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, outbound egress restrictions, strict timeouts, response-size limits, and worker isolation.
+Before any adapter makes network requests, implement connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, outbound egress restrictions, strict timeouts, response-size limits, and worker isolation. The current request-size middleware does not replace those outbound-network controls.
 
 See [provider integration checklist](provider-integration-checklist.md).
 
