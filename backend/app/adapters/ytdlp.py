@@ -279,7 +279,7 @@ class YtDlpAdapter(PlatformAdapter):
             "--no-warnings",
             "--progress",
             "--newline",
-            "--progress-template", "download:AW_PROGRESS:%(progress._percent)s",
+            "--progress-template", "download:AW_PROGRESS:%(progress.downloaded_bytes)s|%(progress.total_bytes)s",
             "--no-cache-dir",
             "--no-overwrites",
             "--no-continue",
@@ -327,10 +327,13 @@ class YtDlpAdapter(PlatformAdapter):
                     if not line:
                         return
                     stderr_chunks.append(line)
-                    match = re.search(rb"AW_PROGRESS:([0-9]+(?:\.[0-9]+)?)", line)
+                    match = re.search(rb"AW_PROGRESS:([0-9]+)\|([0-9]+)", line)
                     if match and progress_callback is not None:
-                        percent = max(0, min(99, int(float(match.group(1)))))
-                        await progress_callback(percent)
+                        downloaded = int(match.group(1))
+                        total = int(match.group(2))
+                        if total > 0:
+                            percent = max(0, min(99, int(downloaded * 100 / total)))
+                            await progress_callback(percent)
 
             try:
                 await asyncio.wait_for(
