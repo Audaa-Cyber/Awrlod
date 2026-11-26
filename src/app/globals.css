@@ -380,3 +380,17 @@
 @media(prefers-reduced-motion:reduce){
   .footer-platform-icons>span{transition:none}
 }
+
+
+/* Footer CTA and expanded four-column navigation. */
+.footer-cta{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:0 0 34px;padding:24px 26px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.footer-cta h2{margin:9px 0 5px;color:var(--text);font-size:clamp(19px,2.4vw,25px);letter-spacing:-.7px}
+.footer-cta p{margin:0;color:var(--muted);font-size:12px}
+.footer-cta-button{display:inline-flex;align-items:center;justify-content:center;gap:18px;flex:none;padding:12px 16px;border:1px solid var(--button);border-radius:7px;background:var(--button);color:var(--button-text);font-size:12px;font-weight:650;transition:transform .16s ease,opacity .16s ease}
+.footer-cta-button:hover{transform:translateY(-2px);opacity:.9}
+.footer-main{grid-template-columns:minmax(210px,1.5fr) repeat(3,minmax(115px,.8fr))}
+.footer-nav-group{gap:14px}
+.footer-links a{font-size:11px}
+@media(max-width:850px){.footer-main{grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 20px}.footer-identity{grid-column:1/-1}}
+@media(max-width:600px){.footer-cta{align-items:flex-start;flex-direction:column;padding:20px;margin-bottom:28px}.footer-cta-button{width:100%}.footer-main{grid-template-columns:1fr 1fr}.footer-identity{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.footer-cta-button{transition:none}}
