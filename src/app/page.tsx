@@ -407,9 +407,9 @@ export default function Home() {
           </section>
           <div className="hero-platforms" aria-label="Supported platforms">
             <div className="hero-platform-track">
-              {[0, 1].map((copy) => <div className="hero-platform-group" key={copy} aria-hidden={copy === 1}>
-                {platforms.map((item) => <span className="hero-platform" key={item.id} title={item.name} aria-label={copy === 0 ? item.name : undefined}><PlatformIcon platform={item} /></span>)}
-              </div>)}
+              {platforms.map((item) => <span className="hero-platform" key={item.id} title={item.name} aria-label={item.name}>
+                <PlatformIcon platform={item} />
+              </span>)}
             </div>
           </div>
         </section>
