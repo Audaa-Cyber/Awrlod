@@ -373,6 +373,7 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
     now = time.time()
     claimed = store.claim_next("test-worker", now=now)
     assert claimed is not None and claimed.id == job_id
+    assert claimed.selected_height == 720
     file_path = media_root / f"{job_id}.media"
     file_path.write_bytes(b"authorized video bytes")
     assert store.complete(
