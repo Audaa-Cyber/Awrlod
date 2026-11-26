@@ -275,14 +275,25 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
     if adapter is None:
         raise HTTPException(status_code=503, detail="This platform has no enabled, permitted download integration.")
 
+    metadata_task = asyncio.create_task(adapter.get_metadata(canonical_url))
+    formats_task = asyncio.create_task(adapter.get_formats(canonical_url))
     try:
-        formats = await asyncio.wait_for(adapter.get_formats(canonical_url), timeout=15)
+        metadata, formats = await asyncio.wait_for(asyncio.gather(metadata_task, formats_task), timeout=15)
     except TimeoutError as exc:
+        metadata_task.cancel()
+        formats_task.cancel()
+        await asyncio.gather(metadata_task, formats_task, return_exceptions=True)
         raise HTTPException(status_code=504, detail="The platform integration took too long to respond.") from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail="The platform integration could not verify this format.") from exc
+        metadata_task.cancel()
+        formats_task.cancel()
+        await asyncio.gather(metadata_task, formats_task, return_exceptions=True)
+        raise HTTPException(status_code=502, detail="The platform integration could not verify this video.") from exc
 
-    if not any(item.format_id == request.format_id for item in formats):
+    if metadata.platform.strip().lower() != platform.id or not metadata.source_id:
+        raise HTTPException(status_code=502, detail="The platform integration returned invalid video identity.")
+    selected_format = next((item for item in formats if item.format_id == request.format_id), None)
+    if selected_format is None:
         raise HTTPException(status_code=422, detail="The selected format is not available for this video.")
 
     browser_token = http_request.headers.get("x-awrlod-client-token")
@@ -292,7 +303,7 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
         reservation = await asyncio.to_thread(
             quota_service.reserve_download,
             resolve_client_ip(http_request),
-            hashlib.sha256(canonical_url.encode("utf-8")).hexdigest(),
+            f"{platform.id}:{metadata.source_id}",
             browser_token,
         )
     except QuotaConfigurationError as exc:
@@ -318,6 +329,7 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
             request.format_id,
             canonical_url,
             reservation.reservation_id,
+            selected_height=selected_format.height,
             now=time.time(),
         )
     except Exception as exc:
