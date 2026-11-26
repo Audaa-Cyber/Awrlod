@@ -281,7 +281,7 @@ export default function Home() {
         <section className="hero" id="download" aria-labelledby="hero-title">
           <div className="hero-copy-block">
             <h1 id="hero-title">Download Videos<br /><span>in Seconds.</span></h1>
-            <p className="hero-description">Paste a video link and check whether it’s currently available to process.</p>
+            <p className="hero-description">Paste a link or add up to eight videos. Choose the available quality for each one.</p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
             <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single video</button><button type="button" className={bulkMode ? "is-active" : ""} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk · up to 8</button></div>
@@ -343,7 +343,7 @@ export default function Home() {
                 <button className="download-action-button bulk-download-button" type="button" onClick={() => void startBulkDownload()} disabled={!!downloadJob && downloadJob.status !== "failed" && downloadJob.status !== "expired"}>Download all as ZIP <Download size={15} /></button>
               </div>}
               {downloadJob && bulkItems.length > 0 && <div className="download-job-status" role="status" aria-live="polite">
-                {(downloadJob.status === "queued" || downloadJob.status === "processing") && "Processing" + (downloadJob.progress_percent > 0 ? " · " + downloadJob.progress_percent + "%" : "")}
+                {(downloadJob.status === "queued" || downloadJob.status === "processing") && "Processing" + ((downloadJob.progress_percent || 0) > 0 ? " · " + downloadJob.progress_percent + "%" : "")}
                 {downloadJob.status === "completed" && "Your ZIP download is starting."}
                 {downloadJob.status === "failed" && "The bulk download could not be completed. " + (downloadJob.error_code || "")}
               </div>}
@@ -401,7 +401,7 @@ export default function Home() {
         <section className="content-section" id="platforms">
           <div className="section-heading"><div><span className="section-kicker">SUPPORTED PLATFORMS</span><h2>Check links from the platforms you use.</h2></div><p></p></div>
           <div className="platform-list">
-            {platforms.map((item, index) => <div className="platform-row" key={item.id}><span className="row-index">0{index + 1}</span><PlatformIcon platform={item} /><strong>{item.name}</strong><span className="platform-note">Link recognized</span><span className="availability">Downloads not available yet</span></div>)}
+            {platforms.map((item, index) => <div className="platform-row" key={item.id}><span className="row-index">0{index + 1}</span><PlatformIcon platform={item} /><strong>{item.name}</strong><span className="platform-note">Link recognized</span><span className="availability">Availability depends on enabled platform support</span></div>)}
           </div>
           <p className="fine-print"></p>
         </section>
@@ -411,7 +411,7 @@ export default function Home() {
           <div className="steps-grid">
             <article className="step"><span className="step-number">01</span><div><h3>Copy a video link</h3><p>Copy the video’s link using the platform’s Share option.</p></div></article>
             <article className="step"><span className="step-number">02</span><div><h3>Select its platform</h3><p>Choose the platform the video comes from, then select Search.</p></div></article>
-            <article className="step"><span className="step-number">03</span><div><h3>See whether it’s available</h3><p>If downloading becomes available for that source, you’ll see the video details and available download options here.</p></div></article>
+            <article className="step"><span className="step-number">03</span><div><h3>See whether it’s available</h3><p>Choose an available quality and download. Add up to eight links to receive one ZIP file.</p></div></article>
           </div>
         </section>
 
@@ -435,11 +435,11 @@ export default function Home() {
           <div className="faq-list">
             <details><summary>What is Awrlod?</summary><p>Awrlod is a simple video link tool. Paste a link to check its source and whether downloading is currently available.</p></details>
             <details><summary>How do I use Awrlod?</summary><p>Copy the video link, paste it into the box, choose the platform and select Search. If downloading is supported for that video, the available options will appear here.</p></details>
-            <details><summary>Can I download videos right now?</summary><p>Not yet. Awrlod can currently recognize links from the platforms listed on this page, but video downloading is not active. We’ll show download options here once a supported source is ready.</p></details>
+            <details><summary>Can I download videos right now?</summary><p>Downloading is available only for platforms explicitly enabled by the deployment. When a source is enabled, Awrlod shows the formats it actually provides.</p></details>
             <details><summary>Which platforms can I use?</summary><p>Awrlod currently recognizes links from YouTube, TikTok, Instagram, Facebook and X. Link recognition does not mean that video downloads are available for that platform.</p></details>
             <details><summary>Can I choose the video quality?</summary><p>When downloads become available, you’ll be able to choose from the qualities actually provided for that video. If 1080p or 4K isn&apos;t available, it won&apos;t be offered.</p></details>
             <details><summary>Do I need to create an account?</summary><p>No. You can use Awrlod without signing up or creating a profile.</p></details>
-            <details><summary>Where will my video be saved?</summary><p>When downloading is available, the file will be saved using your browser’s normal download settings. You can usually find it in your Downloads folder.</p></details>
+            <details><summary>Where will my video be saved?</summary><p>Completed downloads start automatically and are saved using your browser’s normal download settings. Bulk downloads arrive as one ZIP file.</p></details>
             <details><summary>Why isn&apos;t my link working?</summary><p>Check that the link is complete and that the video is publicly accessible. Some links may be private, restricted, removed or from a source Awrlod cannot currently process.</p></details>
             <details><summary>Is Awrlod free?</summary><p>Awrlod is currently being developed. We’ll publish clear pricing information if that changes.</p></details>
             <details><summary>Can I download any video I find online?</summary><p>No. Only download videos you own or have permission to save, and follow the platform’s terms and applicable laws. A public link does not automatically give you permission to download or reuse a video.</p></details>
