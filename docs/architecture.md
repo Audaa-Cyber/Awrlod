@@ -65,7 +65,7 @@ yt-dlp runs as a subprocess with user/system configuration disabled, no cookies,
 
 ## 6. Platform adapter boundary
 
-A concrete adapter implements metadata and format discovery. The yt-dlp adapter additionally implements `download_to_file` so provider-signed media URLs and required headers stay inside the extractor process. `AWRLOD_YTDLP_ENABLED_PLATFORMS` is an explicit comma-separated allowlist and defaults to empty. Enable only platforms and content for which the deployment has permission. No browser cookies, account credentials, proxy rotation, geo bypass, DRM handling, or anti-bot bypass are provided. Technical extractor support does not grant permission to download content.
+A concrete adapter implements metadata and format discovery. The yt-dlp adapter additionally implements `download_to_file` so provider-signed media URLs and required headers stay inside the extractor process. `AWRLOD_YTDLP_ENABLED_PLATFORMS` is an explicit comma-separated allowlist and defaults to empty. YouTube additionally requires `AWRLOD_YOUTUBE_WRITTEN_APPROVAL=true` after prior written approval. Enable only platforms and content for which the deployment has permission. No browser cookies, account credentials, proxy rotation, geo bypass, DRM handling, or anti-bot bypass are provided. Technical extractor support does not grant permission to download content.
 
 ## 7. Scaling and hosting gate
 
