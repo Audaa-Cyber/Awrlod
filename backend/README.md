@@ -100,6 +100,17 @@ The Next.js search and download proxies issue or reuse the HttpOnly browser-sess
 - yt-dlp is a third-party extractor, not a guarantee that every URL will work. Extractor support and platform behavior can change; private, login-only, DRM-protected, geo-restricted, or anti-bot-protected content is not supported by this integration.
 - Provider extraction happens in a subprocess for downloads, with a job timeout, file-size limit, no user/system yt-dlp config, no cookies, no proxy, and no playlist mode. Keep yt-dlp updated through reviewed dependency upgrades.
 
+## Aggregate analytics
+
+Awrlod stores daily counters only: page loads, successful/failed searches by platform, successful/failed downloads by platform and selected resolution, and aggregate processing-time totals. It does not store per-user events, raw IP addresses, browser tokens, job IDs, or submitted URLs in analytics. Page loads are request counts, not unique-visitor tracking. Aggregate rows are retained for 90 days.
+
+Export the last 30 days from the backend environment:
+
+```powershell
+$env:PYTHONPATH = "backend"
+python -m app.metrics --days 30
+```
+
 ## Quotas and privacy
 
 - Searches: 20 per browser identity and 100 aggregate per IP per UTC day.
