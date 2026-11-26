@@ -213,17 +213,23 @@ class JobStore:
             return None
         return row["file_path"], row["file_name"], row["content_type"], row["file_size_bytes"]
 
-    def cleanup_expired(self, *, now: float) -> list[str]:
+    def cleanup_expired(self, *, now: float) -> list[tuple[str | None, str]]:
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute(
-                "SELECT file_path FROM download_jobs WHERE expires_at <= ? AND file_path IS NOT NULL",
-                (now,),
+                """SELECT file_path, quota_reservation_id FROM download_jobs
+                WHERE expires_at <= ? OR
+                  (status='processing' AND lease_expires_at <= ? AND attempts >= max_attempts)""",
+                (now, now),
             ).fetchall()
             db.execute(
-                """UPDATE download_jobs SET status='expired', encrypted_url=X'',
-                file_path=NULL, lease_owner=NULL, lease_expires_at=NULL, updated_at=?
-                WHERE expires_at <= ?""", (now, now)
+                """UPDATE download_jobs SET
+                status=CASE WHEN expires_at <= ? THEN 'expired' ELSE 'failed' END,
+                encrypted_url=X'', file_path=NULL, lease_owner=NULL,
+                lease_expires_at=NULL, updated_at=?
+                WHERE expires_at <= ? OR
+                  (status='processing' AND lease_expires_at <= ? AND attempts >= max_attempts)""",
+                (now, now, now, now),
             )
             db.commit()
-        return [row["file_path"] for row in rows if row["file_path"]]
+        return [(row["file_path"], row["quota_reservation_id"]) for row in rows]
