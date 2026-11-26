@@ -8,6 +8,7 @@ before running multiple API replicas.
 from __future__ import annotations
 
 import hashlib
+from contextlib import closing
 import hmac
 import os
 import re
@@ -74,7 +75,7 @@ class QuotaService:
         return db
 
     def _initialize(self) -> None:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(
                 """
