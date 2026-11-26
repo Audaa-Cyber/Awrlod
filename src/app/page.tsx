@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check, Clipboard, Download, ExternalLink, Link2, LockKeyhole, Menu, Moon, Search, ShieldCheck, Sun, X, Youtube } from "lucide-react";
+import { ArrowRight, Check, Clipboard, Download, ExternalLink, Link2, LockKeyhole, Menu, Moon, Search, ShieldCheck, Sun, X } from "lucide-react";
 
 type PlatformId = "youtube" | "tiktok" | "instagram" | "facebook" | "x";
 type Theme = "dark" | "light";
