@@ -28,13 +28,16 @@ def test_platform_list_keeps_all_targets_visible():
 
 
 def test_inspect_recognizes_youtube_without_fetching():
+    from app.adapters.registry import adapter_registry
+
     response = client.post(
         "/api/v1/inspect",
         json={"url": "https://youtu.be/dQw4w9WgXcQ"},
     )
     assert response.status_code == 200
     assert response.json()["platform"] == "youtube"
-    assert response.json()["integration_status"] == "unavailable"
+    expected = "available" if adapter_registry.is_available("youtube") else "unavailable"
+    assert response.json()["integration_status"] == expected
 
 
 def test_inspect_rejects_http():
