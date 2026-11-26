@@ -50,6 +50,7 @@ def test_admin_analytics_returns_aggregates_only(monkeypatch, tmp_path):
     metrics.record("search_success", "youtube")
     metrics.record("download_success", "youtube", "1080p")
     metrics.record("download_format", "youtube", "mp4")
+    metrics.record("download_bytes", "all", "delivered", value=123456)
 
     token = _session_token("owner", int(time.time()) + 300)
     payload = asyncio.run(admin_analytics(_request_with_cookie(token), days=7))
@@ -57,6 +58,8 @@ def test_admin_analytics_returns_aggregates_only(monkeypatch, tmp_path):
     assert payload["summary"]["page_views"] == 1
     assert payload["summary"]["searches"] == 1
     assert payload["summary"]["downloads"] == 1
+    assert payload["summary"]["delivered_bytes"] == 123456
+    assert payload["summary"]["delivered_files"] == 1
     assert payload["quality"] == [{"name": "1080p", "downloads": 1}]
     assert payload["formats"] == [{"name": "MP4", "downloads": 1}]
     assert payload["privacy"]["mode"] == "aggregate_only"
