@@ -9,6 +9,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.platforms import PLATFORMS
+from app.adapters.registry import adapter_registry
+from app.security import ApiHardeningMiddleware
 from app.schemas import (
     InspectRequest,
     InspectResponse,
@@ -32,6 +34,7 @@ _allowed_origins = [
     for origin in os.getenv("AWRLOD_CORS_ORIGINS", _default_origins).split(",")
     if origin.strip()
 ]
+app.add_middleware(ApiHardeningMiddleware, max_body_bytes=16_384)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
@@ -53,7 +56,7 @@ async def list_platforms() -> PlatformsResponse:
             PlatformResponse(
                 id=platform.id,
                 name=platform.name,
-                integration_status=platform.integration_status,
+                integration_status=("available" if adapter_registry.is_available(platform.id) else "unavailable"),
             )
             for platform in PLATFORMS
         ]
@@ -70,7 +73,7 @@ async def inspect_video(request: InspectRequest) -> InspectResponse:
     return InspectResponse(
         platform=platform.id,
         platform_name=platform.name,
-        integration_status=platform.integration_status,
+        integration_status=("available" if adapter_registry.is_available(platform.id) else "unavailable"),
         message=(
             "This platform is recognized, but its permitted integration "
             "is not enabled. Awrlod has not fetched or stored this URL."
