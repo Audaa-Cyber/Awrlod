@@ -88,7 +88,8 @@ def test_expired_job_cleanup_returns_file_and_quota_reservation(tmp_path):
     assert job is not None and job.status == "expired"
 
 
-def test_download_token_is_signed_and_expires():
+def test_download_token_is_signed_and_expires(monkeypatch):
+    monkeypatch.setenv("AWRLOD_DOWNLOAD_TOKEN_SECRET", "test-download-token-secret-that-is-long-enough")
     token = issue_download_token("12345678-1234-1234-1234-123456789012", 2000)
     assert verify_download_token(token, now=1999) == "12345678-1234-1234-1234-123456789012"
     try:
