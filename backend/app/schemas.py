@@ -66,3 +66,14 @@ class VideoMetadataResponse(BaseModel):
 class SearchResponse(BaseModel):
     metadata: VideoMetadataResponse
     formats: list[MediaFormatResponse]
+
+
+class BulkDownloadItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    url: str = Field(min_length=1, max_length=2048)
+    format_id: str = Field(min_length=1, max_length=128)
+
+
+class BulkDownloadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[BulkDownloadItem] = Field(min_length=1, max_length=8)
