@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Activity, BarChart3, Check, ChevronDown,
   CircleHelp, Clock3, Download, Gauge, HardDrive, LayoutDashboard, LockKeyhole,
@@ -149,7 +149,7 @@ export default function AdminPage() {
     return () => window.clearInterval(interval);
   }, [authenticated, days, loadData]);
 
-  async function signIn(event: React.FormEvent<HTMLFormElement>) {
+  async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true); setLoginError("");
     try {
@@ -253,7 +253,11 @@ export default function AdminPage() {
         </div>}
 
         {data && section === "privacy" && <div className="admin-privacy-grid">
-          <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Analytics privacy status</h2><p>Backend aggregate-only storage contract</p></div><ShieldCheck size={18} /></div><div className="admin-privacy-status"><Check size={18} /><div><strong>Aggregate-only analytics</strong><span>Metrics are stored as daily counters, not visitor-level events.</span></div></div>{[["Event-level records",data.privacy.event_level_records],["Raw video URLs in analytics",data.privacy.raw_urls_stored_in_analytics],["IP addresses in analytics",data.privacy.ip_addresses_stored_in_analytics]].map(([label, enabled]) => <div className="admin-privacy-row" key={String(label)}><span>{label}</span><strong className={enabled ? "health-warn" : "health-ok"}>{enabled ? "Present" : "Not stored"}</strong></div>)}</article>
+          <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Analytics privacy status</h2><p>Backend aggregate-only storage contract</p></div><ShieldCheck size={18} /></div><div className="admin-privacy-status"><Check size={18} /><div><strong>Aggregate-only analytics</strong><span>Metrics are stored as daily counters, not visitor-level events.</span></div></div>{([
+              { label: "Event-level records", present: data.privacy.event_level_records },
+              { label: "Raw video URLs in analytics", present: data.privacy.raw_urls_stored_in_analytics },
+              { label: "IP addresses in analytics", present: data.privacy.ip_addresses_stored_in_analytics },
+            ] as { label: string; present: boolean }[]).map(({ label, present }) => <div className="admin-privacy-row" key={label}><span>{label}</span><strong className={present ? "health-warn" : "health-ok"}>{present ? "Present" : "Not stored"}</strong></div>)}</article>
           <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Data boundaries</h2><p>Keep product insights separate from security processing</p></div></div><ul className="admin-notes"><li>No names, emails, accounts, or advertising profiles are collected by the downloader.</li><li>Submitted URLs and provider video identifiers are not analytics dimensions.</li><li>Temporary job data exists only to process and deliver the requested file, then expires.</li><li>Short-lived quota and security controls are not visitor analytics.</li><li>Page views are page-load counts, not unique people or verified daily visitors.</li></ul></article>
         </div>}
 
