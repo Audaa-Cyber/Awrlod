@@ -283,7 +283,7 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
         reservation = await asyncio.to_thread(
             quota_service.reserve_download,
             resolve_client_ip(http_request),
-            canonical_url,
+            hashlib.sha256(canonical_url.encode("utf-8")).hexdigest(),
             browser_token,
         )
     except QuotaConfigurationError as exc:
@@ -311,7 +311,7 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
             reservation.reservation_id,
             now=time.time(),
         )
-    except (JobConfigurationError, Exception) as exc:
+    except Exception as exc:
         await asyncio.to_thread(quota_service.release_download, reservation.reservation_id)
         raise HTTPException(status_code=503, detail="Download job storage is not configured or unavailable.") from exc
 
@@ -361,8 +361,9 @@ async def deliver_download(token: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="Download link is invalid or expired.")
     raw_path, filename, content_type, _size = item
     root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
-    file_path = Path(raw_path).resolve()
-    if file_path.parent != root or not file_path.is_file():
+    unresolved_path = Path(raw_path)
+    file_path = unresolved_path.resolve()
+    if unresolved_path.is_symlink() or file_path.parent != root or not file_path.is_file():
         raise HTTPException(status_code=404, detail="Download file is no longer available.")
     return FileResponse(
         path=file_path,
