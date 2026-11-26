@@ -399,8 +399,12 @@ export default function Home() {
               </div>}
             </div>}
           </section>
-          <div className="hero-platforms" aria-label="Platforms">
-            {platforms.map((item) => <span className="hero-platform" key={item.id}><PlatformIcon platform={item} /><span>{item.name}</span></span>)}
+          <div className="hero-platforms" aria-label="Supported platforms">
+            <div className="hero-platform-track">
+              {[0, 1].map((copy) => <div className="hero-platform-group" key={copy} aria-hidden={copy === 1}>
+                {platforms.map((item) => <span className="hero-platform" key={item.id}><PlatformIcon platform={item} /><span>{item.name}</span></span>)}
+              </div>)}
+            </div>
           </div>
         </section>
 
@@ -408,14 +412,6 @@ export default function Home() {
           <article className="benefit"><Zap size={23} strokeWidth={1.7} /><h2>Easy to use</h2><p>Check a video link in just a few steps.</p></article>
           <article className="benefit"><Check size={23} strokeWidth={1.7} /><h2>No account</h2><p>No sign-up, profile, or saved download history.</p></article>
           <article className="benefit"><LockKeyhole size={23} strokeWidth={1.7} /><h2>Privacy-minded</h2><p>Designed around temporary processing, not a personal media library.</p></article>
-        </section>
-
-        <section className="content-section" id="platforms">
-          <div className="section-heading"><div><span className="section-kicker">SUPPORTED PLATFORMS</span><h2>Check links from the platforms you use.</h2></div><p></p></div>
-          <div className="platform-list">
-            {platforms.map((item, index) => <div className="platform-row" key={item.id}><span className="row-index">0{index + 1}</span><PlatformIcon platform={item} /><strong>{item.name}</strong><span className="platform-note">Link recognized</span><span className="availability">Availability depends on enabled platform support</span></div>)}
-          </div>
-          <p className="fine-print"></p>
         </section>
 
         <section className="content-section" id="how-it-works">
