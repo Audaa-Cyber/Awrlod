@@ -7,9 +7,7 @@ function getSiteOrigin(requestOrigin: string) {
   if (!configured) return requestOrigin;
   try {
     const url = new URL(configured);
-    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) {
-      return url.origin;
-    }
+    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) return url.origin;
   } catch {
     // Fall back to the current request origin when the environment value is invalid.
   }
@@ -18,10 +16,8 @@ function getSiteOrigin(requestOrigin: string) {
 
 export async function GET(request: NextRequest) {
   const origin = getSiteOrigin(request.nextUrl.origin);
-  const paths = ["/", "/about", "/support", "/sitemap", "/privacy", "/terms", "/youtube-video-downloader", "/tiktok-video-downloader", "/instagram-video-downloader", "/facebook-video-downloader", "/x-video-downloader"];
-  const urls = paths
-    .map((path) => `<url><loc>${origin}${path}</loc></url>`)
-    .join("");
+  const paths = ["/", "/faq", "/about", "/support", "/sitemap", "/privacy", "/terms", "/youtube-video-downloader", "/tiktok-video-downloader", "/instagram-video-downloader", "/facebook-video-downloader", "/x-video-downloader"];
+  const urls = paths.map((path) => `<url><loc>${origin}${path}</loc></url>`).join("");
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`;
   return new Response(xml, {
     headers: {
