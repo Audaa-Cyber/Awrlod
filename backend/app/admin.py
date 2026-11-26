@@ -193,6 +193,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
     formats: dict[str, int] = {}
     searches = search_failures = downloads = failures = visits = 0
     processing_total = processing_count = 0
+    delivered_bytes = delivered_files = 0
     for row in rows:
         day, metric = row["day"], row["metric"]
         count = int(row["count"])
@@ -220,6 +221,9 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         elif metric == "download_format":
             name = row["dimension"] or "unknown"
             formats[name] = formats.get(name, 0) + count
+        elif metric == "download_bytes":
+            delivered_files += count
+            delivered_bytes += int(row["total_value"])
         elif metric == "download_processing_ms":
             processing_total += int(row["total_value"])
             processing_count += count
@@ -234,6 +238,8 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
             "download_failures": failures,
             "success_rate": round(downloads / total_attempts * 100, 1) if total_attempts else 0,
             "average_processing_seconds": round(processing_total / processing_count / 1000, 1) if processing_count else 0,
+            "delivered_bytes": delivered_bytes,
+            "delivered_files": delivered_files,
         },
         "daily": [{"date": day, **values} for day, values in daily.items()],
         "platforms": [{"name": name, "downloads_and_searches": count} for name, count in sorted(platform.items(), key=lambda item: item[1], reverse=True)],
