@@ -41,6 +41,31 @@ def _number(value: Any) -> int | None:
     return result if result > 0 else None
 
 
+def _ffmpeg_binary() -> str | None:
+    """Find FFmpeg from explicit config, PATH, or the bundled imageio binary."""
+    configured = os.getenv("AWRLOD_FFMPEG_BINARY", "").strip()
+    if configured:
+        resolved = shutil.which(configured)
+        if resolved:
+            return resolved
+        candidate = Path(configured).expanduser()
+        if candidate.is_file():
+            return str(candidate.resolve())
+
+    system_binary = shutil.which("ffmpeg")
+    if system_binary:
+        return system_binary
+
+    try:
+        import imageio_ffmpeg
+        bundled_binary = imageio_ffmpeg.get_ffmpeg_exe()
+        if Path(bundled_binary).is_file():
+            return bundled_binary
+    except (ImportError, OSError, RuntimeError):
+        pass
+    return None
+
+
 def _format_token(video_id: str, audio_id: str | None) -> str:
     if not _FORMAT_ID_RE.fullmatch(video_id):
         raise ValueError("unsupported_format_id")
@@ -161,7 +186,7 @@ class YtDlpAdapter(PlatformAdapter):
             key=lambda item: float(item.get("abr") or item.get("tbr") or 0),
             default=None,
         )
-        ffmpeg_available = bool(shutil.which(os.getenv("AWRLOD_FFMPEG_BINARY", "ffmpeg")))
+        ffmpeg_available = _ffmpeg_binary() is not None
         selected: dict[tuple[int | None, str], tuple[MediaFormat, str, str | None, float]] = {}
 
         for video in formats:
@@ -293,7 +318,8 @@ class YtDlpAdapter(PlatformAdapter):
         _media_format, video_id, audio_id = selected
         selector = video_id + (f"+{audio_id}" if audio_id else "")
 
-        if audio_id and not shutil.which(os.getenv("AWRLOD_FFMPEG_BINARY", "ffmpeg")):
+        ffmpeg_binary = _ffmpeg_binary()
+        if audio_id and not ffmpeg_binary:
             raise ValueError("ffmpeg_unavailable")
 
         workdir = Path(tempfile.mkdtemp(prefix=f"{target.stem}-", dir=target.parent))
@@ -319,7 +345,6 @@ class YtDlpAdapter(PlatformAdapter):
             "--merge-output-format", "mkv",
             "--output", output_template,
         ]
-        ffmpeg_binary = os.getenv("AWRLOD_FFMPEG_BINARY", "").strip()
         if ffmpeg_binary:
             command.extend(["--ffmpeg-location", ffmpeg_binary])
         command.append(canonical_url)
