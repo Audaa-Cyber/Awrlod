@@ -31,23 +31,6 @@ type SearchPayload = {
   formats: SearchFormat[];
 };
 
-function getBrowserClientToken(): string {
-  const storageKey = "awrlod:temporary-client-token";
-  try {
-    const existing = window.sessionStorage.getItem(storageKey);
-    if (existing && /^[A-Za-z0-9_-]{16,128}$/.test(existing)) return existing;
-    const bytes = new Uint8Array(24);
-    window.crypto.getRandomValues(bytes);
-    const token = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    window.sessionStorage.setItem(storageKey, token);
-    return token;
-  } catch {
-    const bytes = new Uint8Array(24);
-    window.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  }
-}
-
 function formatDuration(seconds: number | null): string {
   if (seconds === null) return "Duration unavailable";
   const minutes = Math.floor(seconds / 60);
@@ -130,7 +113,6 @@ export default function Home() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-Awrlod-Client-Token": getBrowserClientToken(),
           },
           body: JSON.stringify({ url: value }),
         });
@@ -229,7 +211,10 @@ export default function Home() {
               {(result === "invalid" || result === "error") && <span className="feedback-error">{apiMessage}</span>}
               {result === "unavailable" && detectedPlatform && <div className="availability-message"><PlatformIcon platform={detectedPlatform} /><div><strong>{detectedPlatform.name} link recognized</strong><span>{apiMessage}</span></div><span className="status-tag">Coming later</span></div>}
               {result === "ready" && searchData && <div className="search-result-card">
-                {searchData.metadata.thumbnail_url && <img className="search-result-thumb" src={searchData.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />}
+                {searchData.metadata.thumbnail_url && <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img className="search-result-thumb" src={searchData.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />
+                </>}
                 <div className="search-result-details">
                   <strong>{searchData.metadata.title}</strong>
                   <span>{searchData.metadata.creator_name || "Creator unavailable"} · {formatDuration(searchData.metadata.duration_seconds)}</span>
