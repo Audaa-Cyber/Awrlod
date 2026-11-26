@@ -26,6 +26,7 @@ export default function Home() {
   const [theme, setTheme] = useState<Theme>("dark");
   const [url, setUrl] = useState("");
   const [platform, setPlatform] = useState<PlatformId>("youtube");
+  const [platformMenuOpen, setPlatformMenuOpen] = useState(false);
   const [result, setResult] = useState<SearchState>("idle");
   const [detected, setDetected] = useState<PlatformId | null>(null);
   const [apiMessage, setApiMessage] = useState("");
@@ -96,13 +97,36 @@ export default function Home() {
               <input id="video-url" type="url" inputMode="url" autoComplete="url" spellCheck={false} placeholder="Paste video link here..." value={url} onChange={(event) => { setUrl(event.target.value); resetResult(); }} aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
               <button className="paste-button" type="button" onClick={() => url ? (setUrl(""), resetResult()) : void pasteLink()} aria-label={url ? "Clear link" : "Paste from clipboard"}>{url ? <CloseIcon size={16} /> : <Clipboard size={16} />}<span>{url ? "Clear" : "Paste"}</span></button>
               <span className="form-divider" />
-              <label className="platform-select-wrap" aria-label="Select platform">
-                <PlatformIcon platform={selectedPlatform} />
-                <select value={platform} onChange={(event) => { setPlatform(event.target.value as PlatformId); resetResult(); }}>
-                  {platforms.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-                <ChevronDown size={15} />
-              </label>
+              <div className="platform-select-wrap">
+                <button
+                  className="platform-select-trigger"
+                  type="button"
+                  aria-label={"Platform: " + selectedPlatform.name}
+                  aria-haspopup="listbox"
+                  aria-expanded={platformMenuOpen}
+                  aria-controls="platform-options"
+                  onClick={() => setPlatformMenuOpen((open) => !open)}
+                  onKeyDown={(event) => { if (event.key === "Escape") setPlatformMenuOpen(false); }}
+                >
+                  <PlatformIcon platform={selectedPlatform} />
+                  <span>{selectedPlatform.name}</span>
+                  <ChevronDown size={14} />
+                </button>
+                {platformMenuOpen && <div className="platform-options" id="platform-options" role="listbox" aria-label="Choose a platform">
+                  {platforms.map((item) => <button
+                    className={"platform-option " + (item.id === platform ? "is-selected" : "")}
+                    type="button"
+                    role="option"
+                    aria-selected={item.id === platform}
+                    key={item.id}
+                    onClick={() => { setPlatform(item.id); setPlatformMenuOpen(false); resetResult(); }}
+                  >
+                    <PlatformIcon platform={item} />
+                    <span>{item.name}</span>
+                    {item.id === platform && <Check size={14} />}
+                  </button>)}
+                </div>}
+              </div>
               <button className="search-button" type="submit" disabled={result === "checking"}>{result === "checking" ? "Checking" : "Search"}<Search size={17} /></button>
             </form>
             <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
