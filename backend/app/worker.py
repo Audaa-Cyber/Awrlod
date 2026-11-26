@@ -102,44 +102,58 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
         raise ValueError("bulk_job_item_count_invalid")
     max_total = int(os.getenv("AWRLOD_MAX_BULK_DOWNLOAD_BYTES", str(2 * 1024 * 1024 * 1024)))
     deadline = time.monotonic() + int(os.getenv("AWRLOD_MAX_BULK_JOB_SECONDS", "3600"))
+    concurrency = max(1, min(3, int(os.getenv("AWRLOD_BULK_CONCURRENCY", "2"))))
+    semaphore = asyncio.Semaphore(concurrency)
+    progress_values = [0] * len(items)
+    progress_lock = asyncio.Lock()
     staging = target.parent / (claimed.id + "-bulk-" + str(claimed.attempts))
     staging.mkdir(mode=0o700, parents=True, exist_ok=False)
-    names: set[str] = set()
-    total_bytes = 0
-    archive_entries: list[tuple[Path, str]] = []
     try:
-        for index, item in enumerate(items):
-            remaining_seconds = int(deadline - time.monotonic())
-            if remaining_seconds <= 0:
-                raise ValueError("bulk_download_timed_out")
-            if not isinstance(item, dict) or set(item) != {"url", "platform", "format_id"}:
-                raise ValueError("bulk_job_payload_invalid")
-            adapter = adapter_registry.get(str(item["platform"]))
-            if adapter is None:
-                raise ValueError("platform_adapter_unavailable")
-            remaining_bytes = max_total - total_bytes
-            if remaining_bytes <= 0:
-                raise ValueError("bulk_file_too_large")
-            item_target = staging / (str(index) + ".media")
-            native_downloader = getattr(adapter, "download_to_file", None)
-            if callable(native_downloader):
-                async def report_item_progress(percent: int, item_index: int = index) -> None:
-                    overall = min(99, int(((item_index + max(0, min(100, percent)) / 100) / len(items)) * 100))
-                    await asyncio.to_thread(store.update_progress, claimed.id, worker_id, overall, now=time.time())
-                size, _content_type, raw_name = await asyncio.wait_for(
-                    native_downloader(str(item["url"]), str(item["format_id"]), item_target, min(max_bytes, remaining_bytes), min(max_seconds, remaining_seconds), progress_callback=report_item_progress),
-                    timeout=min(max_seconds + 30, remaining_seconds + 30),
-                )
-                filename = _safe_filename(raw_name, claimed.id + "-" + str(index + 1))
-            else:
-                asset = await asyncio.wait_for(adapter.create_download_asset(str(item["url"]), str(item["format_id"])), timeout=30)
-                if asset.expires_at_epoch is not None and asset.expires_at_epoch <= int(time.time()):
-                    raise ValueError("media_asset_expired")
-                filename = _safe_filename(asset.filename, claimed.id + "-" + str(index + 1))
-                size, _content_type = await asyncio.wait_for(_download_asset(asset.source_url, item_target, min(max_bytes, remaining_bytes)), timeout=min(max_seconds, remaining_seconds))
-            if size <= 0 or size > remaining_bytes or total_bytes + size > max_total:
-                raise ValueError("bulk_file_too_large")
-            total_bytes += size
+        async def download_item(index: int, item: dict) -> tuple[Path, str, int]:
+            async with semaphore:
+                remaining_seconds = int(deadline - time.monotonic())
+                if remaining_seconds <= 0:
+                    raise ValueError("bulk_download_timed_out")
+                if not isinstance(item, dict) or set(item) != {"url", "platform", "format_id"}:
+                    raise ValueError("bulk_job_payload_invalid")
+                adapter = adapter_registry.get(str(item["platform"]))
+                if adapter is None:
+                    raise ValueError("platform_adapter_unavailable")
+                item_target = staging / (str(index) + ".media")
+                item_limit = min(max_bytes, max_total // len(items))
+                native_downloader = getattr(adapter, "download_to_file", None)
+                if callable(native_downloader):
+                    async def report_item_progress(percent: int) -> None:
+                        async with progress_lock:
+                            progress_values[index] = max(0, min(99, int(percent)))
+                            aggregate = min(99, int(sum(progress_values) / len(progress_values)))
+                            await asyncio.to_thread(store.update_progress, claimed.id, worker_id, aggregate, now=time.time())
+                    size, _content_type, raw_name = await asyncio.wait_for(
+                        native_downloader(str(item["url"]), str(item["format_id"]), item_target, item_limit, min(max_seconds, remaining_seconds), progress_callback=report_item_progress),
+                        timeout=min(max_seconds + 30, remaining_seconds + 30),
+                    )
+                    filename = _safe_filename(raw_name, claimed.id + "-" + str(index + 1))
+                else:
+                    asset = await asyncio.wait_for(adapter.create_download_asset(str(item["url"]), str(item["format_id"])), timeout=30)
+                    if asset.expires_at_epoch is not None and asset.expires_at_epoch <= int(time.time()):
+                        raise ValueError("media_asset_expired")
+                    filename = _safe_filename(asset.filename, claimed.id + "-" + str(index + 1))
+                    size, _content_type = await asyncio.wait_for(_download_asset(asset.source_url, item_target, item_limit), timeout=min(max_seconds, remaining_seconds))
+                if size <= 0 or size > item_limit:
+                    raise ValueError("bulk_file_too_large")
+                async with progress_lock:
+                    progress_values[index] = 100
+                    aggregate = min(99, int(sum(progress_values) / len(progress_values)))
+                    await asyncio.to_thread(store.update_progress, claimed.id, worker_id, aggregate, now=time.time())
+                return item_target, filename, size
+
+        results = await asyncio.gather(*(download_item(index, item) for index, item in enumerate(items)))
+        total_bytes = sum(size for _path, _name, size in results)
+        if total_bytes > max_total:
+            raise ValueError("bulk_file_too_large")
+        names: set[str] = set()
+        archive_entries: list[tuple[Path, str]] = []
+        for path, filename, _size in results:
             base_name, suffix = Path(filename).stem, Path(filename).suffix
             candidate = filename
             serial = 2
@@ -147,9 +161,7 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
                 candidate = f"{base_name}_{serial}{suffix}"
                 serial += 1
             names.add(candidate.lower())
-            archive_entries.append((item_target, candidate))
-            overall = min(99, int(((index + 1) / len(items)) * 100))
-            await asyncio.to_thread(store.update_progress, claimed.id, worker_id, overall, now=time.time())
+            archive_entries.append((path, candidate))
         target.unlink(missing_ok=True)
         with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
             for path, archive_name in archive_entries:
