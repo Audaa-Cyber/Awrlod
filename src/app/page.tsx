@@ -223,7 +223,7 @@ export default function Home() {
   }
 
   async function searchBulkLinks() {
-    const links = [...new Set(bulkInput.split(/\\r?\\n/).map((item) => item.trim()).filter(Boolean))];
+    const links = [...new Set(bulkInput.split(/\r?\n/).map((item) => item.trim()).filter(Boolean))];
     if (links.length < 1 || links.length > 8) { setBulkError("Add between 1 and 8 video links, one per line."); return; }
     setBulkSearching(true); setBulkError(""); setBulkItems([]); setDownloadJob(null);
     try {
