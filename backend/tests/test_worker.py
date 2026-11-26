@@ -85,7 +85,7 @@ def test_bulk_job_creates_one_zip_with_sanitized_unique_names(monkeypatch, tmp_p
 
     class FakeStore:
         def __init__(self): self.progress = []
-        def update_progress(self, job_id, worker_id, percent, *, now): self.progress.append(percent); return True
+        def update_bulk_progress(self, job_id, worker_id, values, *, now): self.progress.append(list(values)); return True
 
     monkeypatch.setattr(adapter_registry, "get", lambda _platform: FakeAdapter())
     payload = [{"url": "https://example.test/one", "platform": "x", "format_id": "f1"}, {"url": "https://example.test/two", "platform": "x", "format_id": "f2"}]
