@@ -1,81 +1,49 @@
 # Awrlod UI Design System
 
-**Version:** 1.0  
-**Status:** Implementation baseline
+## Visual reference
+The approved landing-page reference defines two monochrome themes with the same information architecture.
 
-## 1. Approved visual directions
+### Dark theme
+- Near-black page background and charcoal surfaces.
+- White primary text, silver-gray secondary text.
+- Compact header and left-aligned hero.
+- Wide URL/search bar and compact result/status feedback.
+- Thin borders, restrained radii, no decorative color gradients.
 
-Awrlod has two intentional visual modes. They share information architecture and interaction behavior, but not the same visual treatment.
+### Light theme
+- White page and surfaces, black primary text, neutral gray secondary text.
+- Centered visual treatment with a wide URL/search bar.
+- Same content hierarchy and interactions as dark theme.
+- Black primary action buttons.
+- No pink, red, purple, lime, or other decorative accent backgrounds.
 
-### Dark Technical (default)
-- Near-black page and surface colors.
-- White primary text and silver secondary text.
-- Compact, precise controls and restrained borders.
-- Left-aligned hero with a two-column desktop layout.
-- IBM Plex Sans for interface and display typography.
-- No decorative gradients, glow, fake media, or ornamental backgrounds.
+### Shared rules
+- IBM Plex Sans for dark theme; Instrument Sans for light theme.
+- Official Simple Icons brand glyphs for YouTube, TikTok, Instagram, Facebook, and X. Brand glyph colors are retained for recognition; the UI itself remains monochrome.
+- No fabricated video thumbnail, title, duration, resolution, or download action.
+- Result metadata may only be rendered after a permitted integration returns real source data.
+- Sections stay editorial and compact: short headings, concise paragraphs, thin separators, no oversized cards or dense walls of text.
+- Responsive and keyboard accessible; respect reduced-motion preferences.
 
-### Raycast-inspired Light
-- Neutral, cool light page and white surfaces.
-- Strong black typography and comfortable spacing.
-- Centered hero and a focused search surface.
-- Instrument Sans for interface and display typography.
-- Restrained shadow only where it clarifies elevation.
-- No pastel gradient wallpaper or ornamental illustrations.
+## Landing page information architecture
+1. Header and theme switch.
+2. Hero and URL checker.
+3. Platform marks and concise benefit row.
+4. Supported platform availability.
+5. Three-step usage explanation.
+6. Formats and quality explanation.
+7. Privacy explanation.
+8. FAQ.
+9. Footer.
 
-The font shortlist is IBM Plex Sans, Instrument Sans, and Söhne. The current implementation uses IBM Plex Sans and Instrument Sans. Inter and Geist are excluded.
+## SEO and answer engine readiness
+- Descriptive title and meta description.
+- Relevant topic keywords without keyword stuffing.
+- Open Graph and Twitter metadata.
+- Semantic heading hierarchy and crawlable explanatory copy.
+- Visible FAQs with matching FAQPage JSON-LD.
+- Avoid fake ratings, unsupported performance claims, and false availability claims.
+- Add canonical URLs and sitemap/robots configuration only after the production domain is confirmed.
 
-## 2. Design principles
-- Use semantic grouping instead of wrapping every section in a card.
-- Use borders for structure, not decoration.
-- Avoid generic purple/blue palettes, random gradients, excessive radii, and decorative iconography.
-- Do not fabricate video thumbnails, titles, durations, formats, or download states.
-- Use the official Simple Icons brand paths for YouTube, TikTok, Instagram, Facebook, and X.
-- Platform marks may use their recognizable brand colors; the rest of the interface remains neutral.
-- Keep the same content and interaction model across both themes.
-- Respect reduced-motion preferences.
-
-## 3. Typography and spacing
-- Dark Technical: IBM Plex Sans.
-- Raycast-inspired Light: Instrument Sans.
-- Small metadata uses restrained 9–11px sizing with clear contrast.
-- Body copy uses readable 11–15px sizing depending on context.
-- Layout spacing follows a 4px base rhythm.
-- Content width is capped at 1180px.
-- Mobile layout uses an 18px outer gutter.
-
-## 4. Component states
-
-### URL form
-- Default: neutral border and visible URL placeholder.
-- Focus: visible focus outline plus subtle focus border.
-- Invalid: semantic danger border and text.
-- Checking: disabled submit action and a progress indicator.
-- Unavailable: recognized platform, explicit not-enabled state, and explanatory text.
-- Error: readable error message with retry path.
-
-### Platform item
-- Always show the five target platforms.
-- Use official brand glyphs and accessible names.
-- Show integration availability separately from brand identity.
-- Do not imply that a recognized platform is currently downloadable.
-
-## 5. Motion
-- Use motion only to communicate state or interaction.
-- Typical transitions: 160–220ms.
-- Prefer transform and opacity.
-- Use ease-out for entry and ease-in for exit.
-- Keep interactions interruptible.
-- Disable nonessential motion for reduced-motion preferences.
-
-## 6. Accessibility and quality gates
-- Target WCAG 2.2 AA.
-- All controls must be keyboard reachable and have visible focus.
-- Use semantic landmarks, labels, and live status announcements.
-- Do not rely on color alone to communicate availability or errors.
-- Check contrast in both themes.
-- Verify 320px mobile width, tablet, and desktop layouts.
-- Verify loading, invalid, unavailable, and API error states in both themes.
-
-## 7. Product truth
-The UI must reflect implemented capabilities. The current API recognizes URLs but does not fetch metadata or media. All five download integrations remain unavailable. Do not display fabricated media previews or claim that downloads are available until a permitted integration is implemented and verified.
+## Product truth
+Current backend recognizes and validates URLs only. It does not retrieve media metadata or download files. All five platform download integrations remain disabled until a permitted access path is verified and implemented.
