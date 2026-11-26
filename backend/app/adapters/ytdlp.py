@@ -12,6 +12,7 @@ import mimetypes
 import os
 import re
 import shutil
+import signal
 import sys
 import tempfile
 import time
@@ -314,7 +315,13 @@ class YtDlpAdapter(PlatformAdapter):
                     process.communicate(), timeout=max_seconds
                 )
             except TimeoutError as exc:
-                process.kill()
+                if os.name != "nt":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    process.kill()
                 await process.communicate()
                 raise ValueError("download_timed_out") from exc
             if process.returncode != 0:
@@ -347,7 +354,13 @@ class YtDlpAdapter(PlatformAdapter):
             return size, content_type, filename
         finally:
             if process is not None and process.returncode is None:
-                process.kill()
+                if os.name != "nt":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    process.kill()
                 await process.communicate()
             shutil.rmtree(workdir, ignore_errors=True)
 
