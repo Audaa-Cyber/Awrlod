@@ -383,3 +383,49 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
     assert delivered.status_code == 200
     assert delivered.content == b"authorized video bytes"
     assert "attachment" in delivered.headers["content-disposition"]
+
+
+def test_bulk_download_queues_one_job_and_reserves_each_video(monkeypatch, tmp_path):
+    import json
+    import time
+    from cryptography.fernet import Fernet
+    from app.adapters.base import MediaFormat
+    from app.adapters.registry import adapter_registry
+    from app.jobs import JobStore
+
+    browser_token = "browser-token-for-bulk-test-0001"
+    encryption_key = Fernet.generate_key().decode()
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-quota-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quotas.sqlite3"))
+    monkeypatch.setenv("AWRLOD_JOB_OWNER_SECRET", "test-owner-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_JOB_ENCRYPTION_KEY", encryption_key)
+    monkeypatch.setenv("AWRLOD_JOB_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+
+    class FakeAdapter:
+        async def get_formats(self, canonical_url):
+            return [MediaFormat(format_id="mp4-720", container="mp4", video_codec="h264", audio_codec="aac", width=1280, height=720, bitrate_kbps=1000, file_size_bytes=100, has_video=True, has_audio=True)]
+
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform: FakeAdapter())
+    response = client.post("/api/v1/bulk-downloads", json={"items": [
+        {"url": "https://youtu.be/video000001", "format_id": "mp4-720"},
+        {"url": "https://youtu.be/video000002", "format_id": "mp4-720"},
+    ]}, headers={"X-Awrlod-Client-Token": browser_token})
+    assert response.status_code == 202
+    store = JobStore(str(tmp_path / "jobs.sqlite3"), encryption_key)
+    claimed = store.claim_next("bulk-test-worker", now=time.time())
+    assert claimed is not None
+    assert claimed.platform == "__bulk__"
+    payload = json.loads(claimed.canonical_url)
+    assert len(payload) == 2
+    assert len(claimed.quota_reservation_id.split(",")) == 2
+
+
+def test_bulk_download_rejects_duplicate_links(monkeypatch):
+    from app.adapters.registry import adapter_registry
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform: object())
+    response = client.post("/api/v1/bulk-downloads", json={"items": [
+        {"url": "https://youtu.be/video000001", "format_id": "a"},
+        {"url": "https://youtu.be/video000001", "format_id": "a"},
+    ]}, headers={"X-Awrlod-Client-Token": "browser-token-for-bulk-test-0001"})
+    assert response.status_code == 422
+    assert "duplicate" in response.json()["detail"].lower()
