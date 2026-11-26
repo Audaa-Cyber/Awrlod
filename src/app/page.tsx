@@ -98,12 +98,14 @@ export default function Home() {
     setSelectedFormatId(null); setDownloadJob(null); setDownloadError("");
   }
 
+  const activeJobId = downloadJob?.job_id;
+  const activeJobStatus = downloadJob?.status;
   useEffect(() => {
-    if (!downloadJob || downloadJob.status === "completed" || downloadJob.status === "failed" || downloadJob.status === "expired") return;
+    if (!activeJobId || activeJobStatus === "completed" || activeJobStatus === "failed" || activeJobStatus === "expired") return;
     let active = true;
     const poll = async () => {
       try {
-        const response = await fetch("/api/jobs/" + encodeURIComponent(downloadJob.job_id), { cache: "no-store" });
+        const response = await fetch("/api/jobs/" + encodeURIComponent(activeJobId), { cache: "no-store" });
         const payload = (await response.json()) as DownloadJobPayload;
         if (!response.ok) {
           if (active) setDownloadError(payload.detail || "Could not check download progress.");
@@ -117,7 +119,7 @@ export default function Home() {
     void poll();
     const timer = window.setInterval(() => void poll(), 2000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [downloadJob?.job_id, downloadJob?.status]);
+  }, [activeJobId, activeJobStatus]);
   async function searchLink() {
     const value = url.trim();
     if (!value) { setResult("invalid"); setApiMessage("Paste a video link before searching."); return; }
