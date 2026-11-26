@@ -20,11 +20,19 @@ from app.adapters.registry import adapter_registry
 from app.adapters.ytdlp import register_enabled_ytdlp_adapters
 from app.jobs import JobStore
 from app.quotas import QuotaService
+from app.metrics import MetricsService
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 register_enabled_ytdlp_adapters()
 
 _FILENAME_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _record_metric(metric: str, platform: str = "all", dimension: str = "", value: int = 0) -> None:
+    try:
+        MetricsService.from_environment().record(metric, platform, dimension, value=value)
+    except Exception:
+        return
 
 
 def _allowed_media_hosts() -> set[str]:
@@ -191,6 +199,7 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
     claimed = store.claim_next(worker_id, now=time.time())
     if claimed is None:
         return False
+    processing_started = time.monotonic()
     temp_root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
     temp_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name != "nt":
@@ -238,7 +247,23 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
                         await asyncio.to_thread(quota_service.complete_download, reservation_id)
             except Exception:
                 pass
-        else:
+            elapsed_ms = min(86_400_000, int((time.monotonic() - processing_started) * 1000))
+            if claimed.platform == "__bulk__":
+                try:
+                    completed_items = json.loads(claimed.canonical_url)
+                except (TypeError, ValueError):
+                    completed_items = []
+                for item in completed_items:
+                    if isinstance(item, dict):
+                        height = item.get("height")
+                        resolution = str(height) + "p" if type(height) is int and height > 0 else "unknown"
+                        await asyncio.to_thread(_record_metric, "download_success", str(item.get("platform", "all")), resolution)
+                await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "bulk", elapsed_ms)
+            else:
+                height = claimed.selected_height
+                resolution = str(height) + "p" if isinstance(height, int) and height > 0 else "unknown"
+                await asyncio.to_thread(_record_metric, "download_success", claimed.platform, resolution)
+                await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "single", elapsed_ms)        else:
             final_path.unlink(missing_ok=True)
             store.fail(claimed.id, worker_id, "lease_lost", now=time.time())
     except Exception as exc:
@@ -253,6 +278,19 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
                         await asyncio.to_thread(quota_service.release_download, reservation_id)
             except Exception:
                 pass
+            elapsed_ms = min(86_400_000, int((time.monotonic() - processing_started) * 1000))
+            if claimed.platform == "__bulk__":
+                try:
+                    failed_items = json.loads(claimed.canonical_url)
+                except (TypeError, ValueError):
+                    failed_items = []
+                for item in failed_items:
+                    if isinstance(item, dict):
+                        await asyncio.to_thread(_record_metric, "download_failure", str(item.get("platform", "all")), "failed")
+                await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "bulk", elapsed_ms)
+            else:
+                await asyncio.to_thread(_record_metric, "download_failure", claimed.platform, "failed")
+                await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "single", elapsed_ms)
     finally:
         stop_heartbeat.set()
         heartbeat_task.cancel()
