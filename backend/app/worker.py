@@ -252,6 +252,10 @@ def cleanup_expired_files(store: JobStore, quota_service: QuotaService) -> int:
     # belonging to terminal jobs. Never touch files for queued/processing/completed jobs.
     active_ids = store.active_job_ids(now=time.time())
     for candidate in root.iterdir():
+        if candidate.is_dir() and not candidate.is_symlink() and candidate.name.split("-bulk-", 1)[0] not in active_ids:
+            import shutil
+            shutil.rmtree(candidate, ignore_errors=True)
+            removed += 1
         if (
             candidate.is_file()
             and not candidate.is_symlink()
