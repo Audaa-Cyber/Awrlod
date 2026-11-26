@@ -110,6 +110,11 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
         max_job_seconds = int(os.getenv("AWRLOD_MAX_JOB_SECONDS", "900"))
         native_downloader = getattr(adapter, "download_to_file", None)
         if callable(native_downloader):
+            async def report_progress(percent: int) -> None:
+                await asyncio.to_thread(
+                    store.update_progress, claimed.id, worker_id, percent, now=time.time()
+                )
+
             size, content_type, raw_filename = await asyncio.wait_for(
                 native_downloader(
                     claimed.canonical_url,
@@ -117,6 +122,7 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
                     target,
                     max_bytes,
                     max_job_seconds,
+                    progress_callback=report_progress,
                 ),
                 timeout=max_job_seconds + 30,
             )
