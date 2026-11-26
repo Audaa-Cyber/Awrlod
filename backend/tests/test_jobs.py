@@ -162,3 +162,12 @@ def test_reclaimed_job_resets_stale_progress(tmp_path):
     assert job is not None
     assert job.progress_percent == 0
     assert job.progress_items == ()
+
+def test_job_database_file_is_private_on_posix(tmp_path):
+    import os
+    import stat
+    if os.name == "nt":
+        return
+    make_store(tmp_path)
+    mode = stat.S_IMODE((tmp_path / "jobs.sqlite3").stat().st_mode)
+    assert mode == 0o600
