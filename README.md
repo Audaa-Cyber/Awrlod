@@ -22,10 +22,13 @@ Implemented:
 - yt-dlp adapter for metadata discovery, real format enumeration, and selected-format downloads.
 - FFmpeg merging of separate audio/video streams without re-encoding.
 - Explicit per-platform opt-in through `AWRLOD_YTDLP_ENABLED_PLATFORMS`; empty by default.
+- Single-video downloads and batches of up to eight links, each with an independent quality choice and one automatically delivered ZIP.
 - Download jobs with encrypted source URLs, owner-scoped sessions, worker leases, retries, signed delivery tokens, and automatic temporary-file cleanup.
+- Real yt-dlp progress reporting, with no fabricated percentage or elapsed timer.
 - File-size and processing-time limits; yt-dlp runs with user/system config, cookies, proxies, and playlist mode disabled.
 - HMAC-pseudonymized search/download quotas and defensive API request limits.
-- Tests for format selection, stream merging arguments, metadata cache, extractor/platform matching, and registration gates.
+- Per-video quota reservations for batches, bounded ZIP size/runtime, safe archive filenames, and cleanup of temporary batch files.
+- Tests for format selection, stream merging arguments, progress parsing, bulk ZIP packaging, batch limits, metadata cache, extractor/platform matching, and registration gates.
 
 Not production-ready:
 - Platform permission and terms review is required before enabling each extractor.
