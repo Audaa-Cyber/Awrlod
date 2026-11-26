@@ -90,7 +90,7 @@ python -m pytest backend/tests -q
 
 ## SEO and Google Search Console
 
-The frontend includes page titles and descriptions, canonical metadata, Open Graph and X/Twitter preview images, WebSite/WebApplication structured data, an XML sitemap, and a robots.txt route.
+The frontend includes page titles and descriptions, canonical metadata, Open Graph and X/Twitter preview images, WebSite/WebApplication structured data, platform-specific landing pages, original video guides with Article and breadcrumb structured data, an XML sitemap, robots.txt, and an llms.txt product overview.
 
 Before deploying to a public domain:
 
