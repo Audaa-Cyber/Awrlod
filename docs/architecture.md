@@ -48,7 +48,7 @@ Use a modular application with independently scalable background workers. Keep m
 - `GET /api/v1/jobs/{job_id}`
 - `GET /api/v1/downloads/{signed_token}`
 
-The Next.js client uses `/api/downloads`, `/api/bulk-downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}` as same-origin proxies. The download proxy forwards the HttpOnly browser session token; the delivery proxy redirects only after validating the signed token shape.
+The Next.js client uses `/api/downloads`, `/api/bulk-downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}` as same-origin proxies. The download proxy forwards the HttpOnly browser session token; the delivery proxy streams the file only after validating the signed token shape.
 
 A download request revalidates the URL, verifies the selected format against the adapter's current format list, reserves quota, encrypts the canonical URL into the job record, and returns a job ID. The browser session token is never stored directly; ownership is an HMAC digest. The UI automatically starts the download when the job completes and displays only provider-reported progress, with no fabricated percentage or timer.
 
