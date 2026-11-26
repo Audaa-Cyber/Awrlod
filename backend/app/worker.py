@@ -23,6 +23,7 @@ from app.jobs import JobStore
 from app.quotas import QuotaService
 from app.metrics import MetricsService
 
+logging.basicConfig(level=os.getenv("AWRLOD_LOG_LEVEL", "INFO").upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("awrlod.worker")
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
