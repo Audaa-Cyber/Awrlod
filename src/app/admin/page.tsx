@@ -178,7 +178,7 @@ export default function AdminPage() {
   if (!authenticated) return <main className="admin-auth-screen">
     <form className="admin-auth-card" onSubmit={signIn}>
       <span className="admin-brand-mark">A</span>
-      <div className="admin-eyebrow">AW RLOD / PRIVATE WORKSPACE</div>
+      <div className="admin-eyebrow">AWRLOD / PRIVATE WORKSPACE</div>
       <h1>Admin sign in</h1>
       <p>This area is restricted to authorized Awrlod administrators.</p>
       <label>Administrator username<input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
@@ -267,7 +267,7 @@ export default function AdminPage() {
           <article className="admin-panel admin-settings-note"><ShieldCheck size={20} /><div><h2>Configuration is intentionally read-only</h2><p>Secrets and production infrastructure settings should be changed in the deployment environment, not exposed as editable dashboard fields. This prevents credentials from being returned to the browser or accidentally overwritten.</p></div></article>
         </div>}
 
-        <footer className="admin-footer"><span>Awrlod Admin Console · Private operational workspace</span><span>Updated {updatedAt || "—"} · All times shown in your browser timezone</span></footer>
+        <footer className="admin-footer"><span>Awrlod Admin Console · Private operational workspace</span><span>Updated {updatedAt || "—"} · Reporting dates use UTC</span></footer>
       </div>
     </section>
   </main>;
