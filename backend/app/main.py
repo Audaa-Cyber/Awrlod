@@ -348,8 +348,9 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
 @app.post("/api/v1/bulk-downloads", response_model=DownloadJobResponse, status_code=202)
 async def create_bulk_download(request: BulkDownloadRequest, http_request: Request) -> DownloadJobResponse:
     """Queue up to eight independently selected videos as one ZIP download."""
-    prepared: list[dict[str, str]] = []
+    prepared: list[dict[str, str | int]] = []
     reservations: list[str] = []
+    quota_video_ids: list[str] = []
     try:
         for item in request.items:
             canonical_url, platform = validate_video_url(item.url)
@@ -360,27 +361,35 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
             prepared.append({"url": canonical_url, "platform": platform.id, "format_id": item.format_id})
     except InvalidVideoURL as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    adapters = [adapter_registry.get(entry["platform"]) for entry in prepared]
-    format_tasks = [
-        asyncio.create_task(adapter.get_formats(entry["url"]))
-        for adapter, entry in zip(adapters, prepared)
-        if adapter is not None
-    ]
+    adapters = [adapter_registry.get(str(entry["platform"])) for entry in prepared]
+    validation_tasks = []
+    for adapter, entry in zip(adapters, prepared):
+        if adapter is None:
+            raise HTTPException(status_code=503, detail="A selected platform has no enabled download integration.")
+        validation_tasks.append(asyncio.create_task(adapter.get_metadata(str(entry["url"]))))
+        validation_tasks.append(asyncio.create_task(adapter.get_formats(str(entry["url"]))))
     try:
-        discovered = await asyncio.wait_for(asyncio.gather(*format_tasks), timeout=20)
+        validation_results = await asyncio.wait_for(asyncio.gather(*validation_tasks), timeout=20)
     except TimeoutError as exc:
-        for task in format_tasks:
+        for task in validation_tasks:
             task.cancel()
-        await asyncio.gather(*format_tasks, return_exceptions=True)
-        raise HTTPException(status_code=504, detail="A platform took too long to verify the selected formats.") from exc
+        await asyncio.gather(*validation_tasks, return_exceptions=True)
+        raise HTTPException(status_code=504, detail="A platform took too long to verify the selected videos.") from exc
     except Exception as exc:
-        for task in format_tasks:
+        for task in validation_tasks:
             task.cancel()
-        await asyncio.gather(*format_tasks, return_exceptions=True)
-        raise HTTPException(status_code=502, detail="Could not verify all selected video formats.") from exc
-    for entry, formats in zip(prepared, discovered):
-        if not any(option.format_id == entry["format_id"] for option in formats):
+        await asyncio.gather(*validation_tasks, return_exceptions=True)
+        raise HTTPException(status_code=502, detail="Could not verify all selected videos and formats.") from exc
+    for index, entry in enumerate(prepared):
+        metadata = validation_results[index * 2]
+        formats = validation_results[index * 2 + 1]
+        if metadata.platform.strip().lower() != entry["platform"] or not metadata.source_id:
+            raise HTTPException(status_code=502, detail="A platform returned invalid video identity.")
+        selected = next((option for option in formats if option.format_id == entry["format_id"]), None)
+        if selected is None:
             raise HTTPException(status_code=422, detail="One selected format is no longer available. Search that video again.")
+        entry["height"] = selected.height or 0
+        quota_video_ids.append(str(entry["platform"]) + ":" + metadata.source_id)
     try:
         quota_service = QuotaService.from_environment()
         store = JobStore.from_environment()
@@ -390,9 +399,8 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
     owner_hash = _job_owner_hash(browser_token)
     peer_ip = resolve_client_ip(http_request)
     try:
-        for entry in prepared:
-            video_hash = hashlib.sha256(entry["url"].encode("utf-8")).hexdigest()
-            reservation = await asyncio.to_thread(quota_service.reserve_download, peer_ip, video_hash, browser_token)
+        for video_id in quota_video_ids:
+            reservation = await asyncio.to_thread(quota_service.reserve_download, peer_ip, video_id, browser_token)
             if reservation.status != "reserved" or not reservation.reservation_id:
                 status_code = 429 if reservation.status == "limit_reached" else 409
                 detail = "Daily download limit reached." if status_code == 429 else "One selected video was already downloaded or is processing."
