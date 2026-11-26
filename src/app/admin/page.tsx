@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  Activity, ArrowDownRight, ArrowUpRight, BarChart3, Check, ChevronDown,
+  Activity, BarChart3, Check, ChevronDown,
   CircleHelp, Clock3, Download, Gauge, HardDrive, LayoutDashboard, LockKeyhole,
-  LogOut, RefreshCw, Search, ShieldCheck, Video, Wifi, X,
+  LogOut, RefreshCw, Search, ShieldCheck, Wifi, X,
 } from "lucide-react";
 
 type Analytics = {
@@ -132,7 +132,6 @@ export default function AdminPage() {
         if (!alive) return;
         if (response.ok) {
           setAuthenticated(true);
-          await loadData(days);
         }
       })
       .catch(() => undefined)
@@ -168,8 +167,6 @@ export default function AdminPage() {
   }
 
   const summary = data?.summary;
-  const totalPlatformEvents = useMemo(() => data?.platforms.reduce((sum, item) => sum + item.downloads_and_searches, 0) || 0, [data]);
-
   if (checking) return <main className="admin-auth-screen"><div className="admin-auth-card"><span className="admin-brand-mark">A</span><p>Checking administrator session…</p></div></main>;
 
   if (!authenticated) return <main className="admin-auth-screen">
