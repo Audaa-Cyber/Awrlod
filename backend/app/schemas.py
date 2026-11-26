@@ -22,6 +22,7 @@ class DownloadJobResponse(BaseModel):
     file_size_bytes: int | None = None
     error_code: str | None = None
     progress_percent: int = 0
+    progress_items: list[int] = Field(default_factory=list)
 
 
 class PlatformResponse(BaseModel):
