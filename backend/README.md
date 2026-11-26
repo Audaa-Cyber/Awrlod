@@ -101,7 +101,7 @@ The Next.js search and download proxies issue or reuse the HttpOnly browser-sess
 - Searches: 20 per browser identity and 100 aggregate per IP per UTC day.
 - Unique downloads: 10 per browser identity and 50 aggregate per IP per UTC day.
 - The quota ledger stores HMAC digests, not raw IPs, browser tokens, URLs, or provider IDs.
-- The API trusts forwarded IP headers only from exact configured proxy peer IPs. The ingress proxy must overwrite/sanitize forwarded headers.
+- The API trusts `X-Real-IP` only from exact configured proxy peer IPs. The ingress proxy must overwrite this header and strip any client-supplied copy; Next.js forwards only this normalized value.
 - SQLite is single-node only and requires persistent private storage.
 
 ## Security boundary
