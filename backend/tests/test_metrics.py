@@ -26,3 +26,12 @@ def test_metrics_reject_user_identifiers_and_raw_values(tmp_path):
         metrics.record("search_success", "youtube", "203.0.113.10")
     with pytest.raises(ValueError, match="unsupported_metric"):
         metrics.record("raw_url", "youtube")
+
+
+def test_worker_heartbeat_is_short_lived_and_does_not_expose_worker_id(tmp_path):
+    metrics = MetricsService(str(tmp_path / "metrics.sqlite3"))
+    metrics.heartbeat("worker-secret-name", now_epoch=1_800_000_000)
+    assert metrics.active_services(max_age_seconds=60, now_epoch=1_800_000_030) == 1
+    assert metrics.active_services(max_age_seconds=60, now_epoch=1_800_000_061) == 0
+    metrics.heartbeat("worker-secret-name", now_epoch=1_800_000_100)
+    assert metrics.active_services(max_age_seconds=60, now_epoch=1_800_000_110) == 1
