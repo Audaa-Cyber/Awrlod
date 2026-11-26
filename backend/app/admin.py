@@ -186,6 +186,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         daily[day] = {"visits": 0, "searches": 0, "downloads": 0, "failures": 0}
     platform: dict[str, int] = {}
     quality: dict[str, int] = {}
+    formats: dict[str, int] = {}
     searches = search_failures = downloads = failures = visits = 0
     processing_total = processing_count = 0
     for row in rows:
@@ -210,6 +211,9 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         elif metric == "download_failure":
             failures += count
             daily[day]["failures"] += count
+        elif metric == "download_format":
+            name = row["dimension"] or "unknown"
+            formats[name] = formats.get(name, 0) + count
         elif metric == "download_processing_ms":
             processing_total += int(row["total_value"])
             processing_count += count
@@ -228,6 +232,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         "daily": [{"date": day, **values} for day, values in daily.items()],
         "platforms": [{"name": name, "downloads_and_searches": count} for name, count in sorted(platform.items(), key=lambda item: item[1], reverse=True)],
         "quality": [{"name": name, "downloads": count} for name, count in sorted(quality.items(), key=lambda item: item[1], reverse=True)],
+        "formats": [{"name": name.upper(), "downloads": count} for name, count in sorted(formats.items(), key=lambda item: item[1], reverse=True)],
         "operations": _operational_snapshot(),
         "privacy": {"mode": "aggregate_only", "event_level_records": False, "raw_urls_stored_in_analytics": False, "ip_addresses_stored_in_analytics": False},
     }
