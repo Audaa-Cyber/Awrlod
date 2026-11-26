@@ -161,6 +161,10 @@ def _operational_snapshot() -> dict[str, Any]:
                     storage_files += 1
             except OSError:
                 continue
+    try:
+        workers_online = MetricsService.from_environment().active_services(max_age_seconds=60)
+    except Exception:
+        workers_online = 0
     return {
         "jobs": {
             "queued": grouped.get("queued", 0),
@@ -169,6 +173,7 @@ def _operational_snapshot() -> dict[str, Any]:
             "failed": grouped.get("failed", 0),
             "expired": grouped.get("expired", 0),
         },
+        "workers_online": workers_online,
         "temporary_storage_bytes": storage_bytes,
         "temporary_storage_files": storage_files,
         "storage_path_configured": bool(os.getenv("AWRLOD_TEMP_STORAGE")),
