@@ -686,25 +686,46 @@
 @media(max-width:680px){.admin-app{display:block}.admin-sidebar{position:relative;width:100%;height:auto;padding:13px 16px;border-right:0;border-bottom:1px solid #252525}.admin-brand{padding:0 0 13px}.admin-sidebar-label,.admin-sidebar-bottom{display:none}.admin-side-nav{display:flex;overflow:auto;gap:5px;padding-bottom:1px}.admin-side-nav button{width:auto;flex:0 0 auto;height:35px;padding:0 10px;font-size:10px}.admin-side-nav button svg{width:14px}.admin-nav-active{display:none}.admin-topbar{height:52px;padding:0 17px}.admin-top-actions{gap:10px}.admin-live-indicator{font-size:9px}.admin-content{padding:25px 16px 20px}.admin-page-heading{align-items:flex-start;flex-direction:column;gap:16px}.admin-page-heading h1{font-size:26px}.admin-heading-actions{width:100%}.admin-range-label{flex:1}.admin-range-label select{width:100%}.admin-refresh-button{flex:0 0 auto}.admin-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.admin-stat-card{min-height:110px;padding:13px}.admin-stat-card>strong{font-size:24px}.admin-stat-top{font-size:9px}.admin-stat-card>small{font-size:8px}.admin-panel{padding:15px 13px}.admin-donut-wrap{gap:12px}.admin-donut{width:110px;height:110px;flex-basis:110px}.admin-donut-legend{gap:8px}.admin-operations-grid,.admin-privacy-grid,.admin-settings-grid{grid-template-columns:1fr}.admin-operation-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.admin-settings-note{grid-column:auto}.admin-footer{flex-direction:column;font-size:8px}.admin-auth-card{padding:26px 21px}}
 
 
-/* Continuous, icon-only supported-platform marquee. The duplicated groups
-   have identical widths, so the -50% reset is visually seamless. */
+/* Single-instance, individually looping platform icons. Each icon travels
+   across the full ticker before wrapping to the left, with a staggered start. */
+.hero-platforms{
+  display:block;
+  position:relative;
+  overflow:hidden;
+  height:62px;
+  padding:0;
+  container-type:inline-size;
+}
 .hero-platform-track{
-  animation:platform-marquee 24s linear infinite;
+  position:relative;
+  width:100%;
+  height:100%;
+}
+.hero-platform{
+  position:absolute;
+  top:50%;
+  left:0;
+  display:flex;
+  width:24px;
+  height:24px;
+  align-items:center;
+  justify-content:center;
+  animation:platform-icon-travel 20s linear infinite;
   will-change:transform;
 }
-.hero-platform-group{
-  align-items:center;
-  gap:34px;
-  padding-right:34px;
+.hero-platform:nth-child(2){animation-delay:-16s}
+.hero-platform:nth-child(3){animation-delay:-12s}
+.hero-platform:nth-child(4){animation-delay:-8s}
+.hero-platform:nth-child(5){animation-delay:-4s}
+.hero-platform .platform-logo{width:24px;height:24px}
+@keyframes platform-icon-travel{
+  from{transform:translate3d(-40px,-50%,0)}
+  to{transform:translate3d(calc(100cqw + 40px),-50%,0)}
 }
-.hero-platform{gap:0}
-@keyframes platform-marquee{
-  from{transform:translateX(0)}
-  to{transform:translateX(-50%)}
-}
+.hero-platforms:hover .hero-platform{animation-play-state:running}
 @media(prefers-reduced-motion:reduce){
-  .hero-platform-track{animation:none!important;transform:none!important}
-  .hero-platform-group[aria-hidden="true"]{display:none}
+  .hero-platform{animation:none!important;transform:translate3d(0,-50%,0)}
+  .hero-platform:nth-child(n+2){display:none}
 }
 
 /* Keep the footer focused: brand, primary anchors, and essential information. */
