@@ -104,6 +104,7 @@ Before deploying to a public domain:
 The site can prepare the verification meta tag and sitemap, but ownership verification and sitemap submission must be completed in the Search Console account. Indexing is not a guarantee of ranking or traffic. A Google Business Profile is not appropriate unless Awrlod has an eligible real-world local business.
 
 ## Project documents
+- [SEO and GEO content standards](docs/seo-geo-content-standards.md)
 
 - [Architecture](docs/architecture.md)
 - [Single-node deployment](docs/deployment.md)
