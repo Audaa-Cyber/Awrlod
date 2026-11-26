@@ -456,11 +456,15 @@ export default function Home() {
         </section>
 
         <footer className="site-footer">
+          <div className="footer-cta">
+            <div><span className="footer-heading">READY WHEN YOU ARE</span><h2>Have a video link ready?</h2><p>Check what’s available in a few seconds.</p></div>
+            <a className="footer-cta-button" href="#download">Start downloading <span aria-hidden="true">↗</span></a>
+          </div>
           <div className="footer-main">
             <div className="footer-identity">
               <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
               <p>Simple video links. Clear choices.<br />No account. No clutter.</p>
-              <div className="footer-platforms" aria-label="Platform integrations">
+              <div className="footer-platforms" aria-label="Recognized platforms">
                 <span className="footer-platform-label">PLATFORMS</span>
                 <div className="footer-platform-icons">
                   {platforms.map((item) => <span key={item.id} title={item.name}><PlatformIcon platform={item} /></span>)}
@@ -469,18 +473,28 @@ export default function Home() {
             </div>
             <div className="footer-nav-group">
               <span className="footer-heading">EXPLORE</span>
-              <nav className="footer-links" aria-label="Footer navigation">
-                <a href="#download">Download</a>
+              <nav className="footer-links" aria-label="Explore Awrlod">
+                <a href="#download">Video downloader</a>
                 <a href="#how-it-works">How it works</a>
                 <a href="#formats">Formats &amp; quality</a>
-                <a href="#faq">FAQ</a>
+                <a href="#faq">Frequently asked questions</a>
               </nav>
             </div>
             <div className="footer-nav-group">
-              <span className="footer-heading">ABOUT</span>
-              <nav className="footer-links" aria-label="About Awrlod">
-                <a href="#privacy">Privacy-minded design</a>
+              <span className="footer-heading">RESOURCES</span>
+              <nav className="footer-links" aria-label="Awrlod resources">
+                <a href="/about">About Awrlod</a>
+                <a href="/support">Help &amp; support</a>
+                <a href="/sitemap">Sitemap</a>
                 <a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+              </nav>
+            </div>
+            <div className="footer-nav-group">
+              <span className="footer-heading">LEGAL</span>
+              <nav className="footer-links" aria-label="Legal">
+                <a href="/privacy">Privacy policy</a>
+                <a href="/terms">Terms of service</a>
+                <a href="#privacy">Privacy-minded design</a>
               </nav>
             </div>
           </div>
