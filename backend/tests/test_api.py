@@ -274,7 +274,7 @@ def test_untrusted_forwarded_ip_header_is_ignored(monkeypatch):
     monkeypatch.setenv("AWRLOD_TRUSTED_PROXY_IPS", "10.0.0.5")
     request = SimpleNamespace(
         client=SimpleNamespace(host="198.51.100.20"),
-        headers={"x-forwarded-for": "203.0.113.77"},
+        headers={"x-real-ip": "203.0.113.77"},
     )
     assert resolve_client_ip(request) == "198.51.100.20"
 
@@ -286,7 +286,7 @@ def test_trusted_proxy_forwarded_ip_is_used(monkeypatch):
     monkeypatch.setenv("AWRLOD_TRUSTED_PROXY_IPS", "10.0.0.5")
     request = SimpleNamespace(
         client=SimpleNamespace(host="10.0.0.5"),
-        headers={"x-forwarded-for": "203.0.113.77, 10.0.0.8"},
+        headers={"x-real-ip": "203.0.113.77, 10.0.0.8"},
     )
     assert resolve_client_ip(request) == "203.0.113.77"
 
@@ -298,7 +298,7 @@ def test_malformed_forwarded_ip_falls_back_to_trusted_peer(monkeypatch):
     monkeypatch.setenv("AWRLOD_TRUSTED_PROXY_IPS", "10.0.0.5")
     request = SimpleNamespace(
         client=SimpleNamespace(host="10.0.0.5"),
-        headers={"x-forwarded-for": "not-an-ip"},
+        headers={"x-real-ip": "not-an-ip"},
     )
     assert resolve_client_ip(request) == "10.0.0.5"
 
