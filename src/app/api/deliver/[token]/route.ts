@@ -14,7 +14,14 @@ export async function GET(
   const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   try {
     const target = new URL(`/api/v1/downloads/${token}`, backendOrigin);
-    return NextResponse.redirect(target, 307);
+    return new NextResponse(null, {
+      status: 307,
+      headers: {
+        Location: target.toString(),
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
   } catch {
     return NextResponse.json({ detail: "Download delivery is unavailable." }, { status: 503 });
   }
