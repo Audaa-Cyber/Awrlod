@@ -76,7 +76,8 @@ The response contains only values returned by the adapter. Awrlod must not synth
 ### Error responses
 
 - `422`: malformed, unsupported, or unsafe URL.
-- `429`: the daily browser-session or aggregate IP search quota has been reached.\n- `503`: no permitted adapter is enabled or quota storage is not configured.
+- `429`: the daily browser-session or aggregate IP search quota has been reached.
+- `503`: no permitted adapter is enabled or quota storage is not configured.
 - `504`: adapter exceeded the 15-second discovery timeout.
 - `502`: adapter failed or returned invalid/mismatched data.
 
