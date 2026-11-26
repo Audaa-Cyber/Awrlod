@@ -235,8 +235,8 @@ class YtDlpAdapter(PlatformAdapter):
                 # Remux incompatible or non-MP4 sources into the MKV fallback.
                 output_container = "mkv"
             else:
-                # Without FFmpeg, only advertise the source container as-is.
-                output_container = ext
+                # Never advertise a WebM or incompatible source as an MKV file.
+                continue
             try:
                 token = _format_token(video_id, audio_id)
             except ValueError:
