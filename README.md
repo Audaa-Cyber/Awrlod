@@ -2,45 +2,49 @@
 
 A privacy-conscious, multi-platform video link experience.
 
-## Product direction
-
-Awrlod accepts public video URLs from YouTube, TikTok, Instagram, Facebook, and X. It identifies the source and presents available information and formats only when a permitted integration is configured.
-
-Recognizing a platform does not imply permission to retrieve or download its media. Platform adapters remain unavailable until their access method has been verified.
-
 ## Product principles
 
-- No accounts, sign-up, or download history.
-- No permanent media library. Processing is temporary.
-- Display only the video title, thumbnail, duration, and genuinely available formats.
-- Never invent resolutions or call upscaled media native quality.
+- No accounts, sign-up, profiles, or persistent download history.
+- No permanent media library. Media processing is temporary.
+- Display only metadata and formats returned by a permitted provider integration.
+- Never invent resolutions or label upscaled media as native quality.
 - Keep unsupported platforms visible with a clear unavailable state.
 - Collect aggregate operational metrics, not individual browsing histories.
+- A public URL is not proof of permission to download or reuse its content.
 
-## Current status
+## Current implementation status
 
-The responsive web interface and first FastAPI backend milestone are in place.
+The responsive Next.js interface and initial FastAPI API are in place.
 
-The backend currently:
-- Exposes health and platform availability endpoints.
-- Validates HTTPS URLs against an explicit host allowlist.
-- Rejects credentials, custom ports, IP literals, local hostnames, and spoofed domains.
-- Recognizes the five target platforms without making outbound requests.
-- Reports all platform integrations as unavailable.
+Implemented:
+- HTTPS URL validation against an explicit host allowlist.
+- Rejection of credentials, custom ports, IP literals, local hostnames, and unsupported hosts.
+- Recognition of YouTube, TikTok, Instagram, Facebook, and X without outbound requests.
+- Health, platform-list, and inspect endpoints.
+- Typed platform adapter contracts and an explicit adapter registry.
+- The adapter registry starts empty. All five integrations remain unavailable by default.
 
-**Metadata retrieval and media downloading are not implemented.** No URL is fetched or stored by the current backend.
+Not implemented yet:
+- Provider-specific OAuth/API clients and verified platform permissions.
+- Metadata retrieval and format discovery.
+- Download job orchestration and media transfer.
+- Quotas, durable job state, worker isolation, FFmpeg processing, and temporary object storage.
+- Production analytics, monitoring, and deployment.
+
+Do not treat the current app as a functioning video downloader. No submitted URL is fetched by the current backend.
 
 ## Stack
 
 - Frontend: Next.js 15, React 19, TypeScript, Tailwind CSS.
 - Backend: Python 3.11+, FastAPI.
-- Planned, not implemented: background workers, FFmpeg, Redis/Valkey, PostgreSQL, temporary object storage.
+- Adapter contracts: typed asynchronous Python interfaces.
+- Planned infrastructure: Redis/Valkey, PostgreSQL, isolated workers, FFmpeg, and temporary object storage. These are not installed or active yet.
 
 ## Local development
 
 ### Frontend
 
-Requirements: Node.js 20 or newer and Git.
+Requirements: Node.js 20 or newer.
 
 ```bash
 npm install
@@ -74,4 +78,7 @@ python -m pytest backend/tests -q
 
 ## Project documents
 
-See the docs directory for the project charter, SRS, architecture, risk register, test plan, project plan, [API contract](docs/api-contract.md), and [UI design system](docs/ui-design-system.md).
+- [Architecture](docs/architecture.md)
+- [API contract](docs/api-contract.md)
+- [Provider integration checklist](docs/provider-integration-checklist.md)
+- [UI design system](docs/ui-design-system.md)
