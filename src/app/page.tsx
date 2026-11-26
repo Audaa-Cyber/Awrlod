@@ -111,7 +111,7 @@ export default function Home() {
           if (active) setDownloadError(payload.detail || "Could not check download progress.");
           return;
         }
-        if (active) setDownloadJob(payload);
+        if (active) { setDownloadJob(payload); setDownloadError(""); }
       } catch {
         if (active) setDownloadError("Connection interrupted while checking download progress.");
       }
@@ -304,7 +304,7 @@ export default function Home() {
                     {downloadJob.status === "failed" && "The download could not be completed. " + (downloadJob.error_code || "")}
                     {downloadJob.status === "expired" && "This download job has expired. Search again to create a new one."}
                   </div>}
-                  {downloadError && <span className="search-result-note">{downloadError}</span>
+                  {downloadError && <span className="search-result-note">{downloadError}</span>}
                 </div>
               </div>}
             </div>
