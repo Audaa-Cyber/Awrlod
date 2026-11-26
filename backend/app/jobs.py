@@ -33,6 +33,7 @@ class DownloadJob:
     content_type: str | None = None
     error_code: str | None = None
     download_token_expires_at: float | None = None
+    progress_percent: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,12 +87,16 @@ class JobStore:
                     lease_owner TEXT, lease_expires_at REAL, heartbeat_at REAL,
                     file_path TEXT, file_name TEXT, content_type TEXT, file_size_bytes INTEGER,
                     error_code TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
-                    expires_at REAL NOT NULL, download_token_expires_at REAL
+                    expires_at REAL NOT NULL, download_token_expires_at REAL,
+                    progress_percent INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS idx_download_jobs_queue
                     ON download_jobs(status, lease_expires_at, created_at);
                 CREATE INDEX IF NOT EXISTS idx_download_jobs_expiry ON download_jobs(expires_at);
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(download_jobs)")}
+            if "progress_percent" not in columns:
+                db.execute("ALTER TABLE download_jobs ADD COLUMN progress_percent INTEGER NOT NULL DEFAULT 0")
 
     def _encrypt(self, value: str) -> bytes:
         return self._cipher.encrypt(value.encode("utf-8"))
@@ -127,6 +132,7 @@ class JobStore:
             file_size_bytes=row["file_size_bytes"], content_type=row["content_type"],
             error_code=row["error_code"],
             download_token_expires_at=row["download_token_expires_at"],
+            progress_percent=int(row["progress_percent"] or 0),
         )
 
     def get_owned(self, job_id: str, owner_hash: str) -> DownloadJob | None:
@@ -162,6 +168,17 @@ class JobStore:
                 attempts=int(row["attempts"]) + 1,
                 quota_reservation_id=row["quota_reservation_id"],
             )
+
+    def update_progress(self, job_id: str, worker_id: str, percent: int, *, now: float) -> bool:
+        """Persist verified downloader progress while the worker owns the lease."""
+        percent = max(0, min(99, int(percent)))
+        with closing(self._connect()) as db:
+            cursor = db.execute(
+                "UPDATE download_jobs SET progress_percent=?, updated_at=? "
+                "WHERE id=? AND status='processing' AND lease_owner=? AND lease_expires_at > ?",
+                (percent, now, job_id, worker_id, now),
+            )
+            return cursor.rowcount == 1
 
     def heartbeat(self, job_id: str, worker_id: str, *, now: float, lease_seconds: int = 90) -> bool:
         with closing(self._connect()) as db:
