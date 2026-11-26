@@ -22,6 +22,7 @@ export async function GET(
       "Cache-Control": "no-store, private",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
+      "X-Accel-Buffering": "no",
     });
     for (const name of ["content-type", "content-length", "content-disposition"]) {
       const value = upstream.headers.get(name);
