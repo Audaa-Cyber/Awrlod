@@ -102,7 +102,8 @@ export default function Home() {
   const light = theme === "light";
   const detectedPlatform = platforms.find((item) => item.id === detected);
   const selectedPlatform = platforms.find((item) => item.id === platform)!;
-  const bulkJobActive = !!downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing");
+  const downloadJobActive = !!downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing");
+  const bulkJobActive = downloadJobActive;
 
   function resetResult() {
     setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null);
@@ -286,17 +287,18 @@ export default function Home() {
             <p className="hero-description">Paste a link or add up to eight videos. Choose the available quality for each one.</p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
-            <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single video</button><button type="button" className={bulkMode ? "is-active" : ""} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk · up to 8</button></div>
+            <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single video</button><button type="button" className={bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk · up to 8</button></div>
             {!bulkMode && <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
               <Link2 className="url-leading-icon" size={19} aria-hidden="true" />
               <label className="sr-only" htmlFor="video-url">Video link</label>
-              <input id="video-url" type="url" inputMode="url" autoComplete="url" spellCheck={false} placeholder="Paste video link here..." value={url} onChange={(event) => { setUrl(event.target.value); resetResult(); }} aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
-              <button className="paste-button" type="button" onClick={() => url ? (setUrl(""), resetResult()) : void pasteLink()} aria-label={url ? "Clear link" : "Paste from clipboard"}>{url ? <CloseIcon size={16} /> : <Clipboard size={16} />}<span>{url ? "Clear" : "Paste"}</span></button>
+              <input id="video-url" type="url" disabled={downloadJobActive} inputMode="url" autoComplete="url" spellCheck={false} placeholder="Paste video link here..." value={url} onChange={(event) => { setUrl(event.target.value); resetResult(); }} aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
+              <button className="paste-button" type="button" disabled={downloadJobActive} onClick={() => url ? (setUrl(""), resetResult()) : void pasteLink()} aria-label={url ? "Clear link" : "Paste from clipboard"}>{url ? <CloseIcon size={16} /> : <Clipboard size={16} />}<span>{url ? "Clear" : "Paste"}</span></button>
               <span className="form-divider" />
               <div className="platform-select-wrap">
                 <button
                   className="platform-select-trigger"
                   type="button"
+                  disabled={downloadJobActive}
                   aria-label={"Platform: " + selectedPlatform.name}
                   aria-haspopup="listbox"
                   aria-expanded={platformMenuOpen}
@@ -323,7 +325,7 @@ export default function Home() {
                   </button>)}
                 </div>}
               </div>
-              <button className="search-button" type="submit" disabled={result === "checking"}>{result === "checking" ? "Checking" : "Search"}<Search size={17} /></button>
+              <button className="search-button" type="submit" disabled={result === "checking" || downloadJobActive}>{result === "checking" ? "Checking" : "Search"}<Search size={17} /></button>
             </form>}
             {bulkMode && <div className="bulk-tool">
               <label htmlFor="bulk-video-links">Video links <span>One link per line · maximum 8</span></label>
