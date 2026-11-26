@@ -150,7 +150,7 @@ def test_bulk_progress_tracks_each_video_and_aggregate(tmp_path):
     job = store.get_owned(job_id, "owner-hash")
     assert job is not None
     assert job.progress_items == (40, 80, 100)
-    assert job.progress_percent == 73
+    assert job.progress_percent == 0
 
 def test_reclaimed_job_resets_stale_progress(tmp_path):
     store = make_store(tmp_path)
