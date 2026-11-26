@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import json
 import sqlite3
 import uuid
 from contextlib import closing
@@ -34,6 +35,7 @@ class DownloadJob:
     error_code: str | None = None
     download_token_expires_at: float | None = None
     progress_percent: int = 0
+    progress_items: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +90,8 @@ class JobStore:
                     file_path TEXT, file_name TEXT, content_type TEXT, file_size_bytes INTEGER,
                     error_code TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
                     expires_at REAL NOT NULL, download_token_expires_at REAL,
-                    progress_percent INTEGER NOT NULL DEFAULT 0
+                    progress_percent INTEGER NOT NULL DEFAULT 0,
+                    progress_items TEXT NOT NULL DEFAULT '[]'
                 );
                 CREATE INDEX IF NOT EXISTS idx_download_jobs_queue
                     ON download_jobs(status, lease_expires_at, created_at);
@@ -97,6 +100,8 @@ class JobStore:
             columns = {row[1] for row in db.execute("PRAGMA table_info(download_jobs)")}
             if "progress_percent" not in columns:
                 db.execute("ALTER TABLE download_jobs ADD COLUMN progress_percent INTEGER NOT NULL DEFAULT 0")
+            if "progress_items" not in columns:
+                db.execute("ALTER TABLE download_jobs ADD COLUMN progress_items TEXT NOT NULL DEFAULT '[]'")
 
     def _encrypt(self, value: str) -> bytes:
         return self._cipher.encrypt(value.encode("utf-8"))
@@ -133,6 +138,7 @@ class JobStore:
             error_code=row["error_code"],
             download_token_expires_at=row["download_token_expires_at"],
             progress_percent=int(row["progress_percent"] or 0),
+            progress_items=tuple(int(value) for value in json.loads(row["progress_items"] or "[]")),
         )
 
     def get_owned(self, job_id: str, owner_hash: str) -> DownloadJob | None:
@@ -180,6 +186,17 @@ class JobStore:
             )
             return cursor.rowcount == 1
 
+    def update_bulk_progress(self, job_id: str, worker_id: str, values: list[int], *, now: float) -> bool:
+        """Persist each video percentage under the active worker lease."""
+        bounded = [max(0, min(100, int(value))) for value in values[:8]]
+        aggregate = min(99, int(sum(bounded) / len(bounded))) if bounded else 0
+        with closing(self._connect()) as db:
+            cursor = db.execute(
+                "UPDATE download_jobs SET progress_percent=?, progress_items=?, updated_at=? "
+                "WHERE id=? AND status='processing' AND lease_owner=? AND lease_expires_at > ?",
+                (aggregate, json.dumps(bounded, separators=(",", ":")), now, job_id, worker_id, now),
+            )
+            return cursor.rowcount == 1
     def heartbeat(self, job_id: str, worker_id: str, *, now: float, lease_seconds: int = 90) -> bool:
         with closing(self._connect()) as db:
             cursor = db.execute(
