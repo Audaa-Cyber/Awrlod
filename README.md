@@ -22,13 +22,16 @@ Implemented:
 - Recognition of YouTube, TikTok, Instagram, Facebook, and X without outbound requests.
 - Health, platform-list, and inspect endpoints.
 - Typed platform adapter contracts and an explicit adapter registry.
-- The adapter registry starts empty. All five integrations remain unavailable by default.
+- Platform availability is derived from the registered adapter set, not hard-coded status labels.
+- API request bodies are capped at 16 KiB, including streamed requests without a declared content length.
+- API responses receive no-store and defensive browser security headers.
+- Automated tests cover URL validation, registry behavior, request limits, and response headers.
 
 Not implemented yet:
 - Provider-specific OAuth/API clients and verified platform permissions.
 - Metadata retrieval and format discovery.
 - Download job orchestration and media transfer.
-- Quotas, durable job state, worker isolation, FFmpeg processing, and temporary object storage.
+- Distributed quotas, durable job state, worker isolation, FFmpeg processing, and temporary object storage.
 - Production analytics, monitoring, and deployment.
 
 Do not treat the current app as a functioning video downloader. No submitted URL is fetched by the current backend.
