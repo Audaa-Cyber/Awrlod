@@ -25,6 +25,7 @@ from app.jobs import JobConfigurationError, JobStore
 from app.download_tokens import DownloadTokenError, issue_download_token, verify_download_token
 from app.quotas import QuotaConfigurationError, QuotaService
 from app.metrics import MetricsService
+from app.paths import backend_data_path
 from app.admin import router as admin_router
 from app.adapters.registry import adapter_registry
 from app.adapters.ytdlp import register_enabled_ytdlp_adapters
@@ -464,7 +465,7 @@ async def deliver_download(token: str) -> FileResponse:
     if item is None:
         raise HTTPException(status_code=404, detail="Download link is invalid or expired.")
     raw_path, filename, content_type, _size = item
-    root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
+    root = Path(backend_data_path("AWRLOD_TEMP_STORAGE", ".data/media"))
     unresolved_path = Path(raw_path)
     file_path = unresolved_path.resolve()
     if unresolved_path.is_symlink() or file_path.parent != root or not file_path.is_file():
