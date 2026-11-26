@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 
-export const metadata: Metadata = { title: "Sitemap", description: "Browse Awrlod pages and resources." };
+export const metadata: Metadata = {
+  title: "Sitemap",
+  description: "Browse Awrlod's video downloader, product information, support, privacy policy, and terms.",
+  alternates: { canonical: "/sitemap" },
+};
 
 export default function SitemapPage() {
   return <LegalPage eyebrow="RESOURCES / SITEMAP" title="Find your way around." intro="A quick index of the main Awrlod pages and resources.">
