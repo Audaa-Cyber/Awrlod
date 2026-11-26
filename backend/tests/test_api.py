@@ -217,5 +217,5 @@ def test_search_maps_adapter_timeout_to_gateway_timeout(monkeypatch):
 
 
 async def _raise_timeout(awaitable):
-    awaitable.close()
+    awaitable.cancel()
     raise TimeoutError()
