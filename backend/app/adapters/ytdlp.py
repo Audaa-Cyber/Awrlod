@@ -18,7 +18,7 @@ import tempfile
 import time
 import warnings
 from pathlib import Path
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from app.adapters.base import DownloadAsset, MediaFormat, PlatformAdapter, VideoMetadata
 
@@ -257,6 +257,7 @@ class YtDlpAdapter(PlatformAdapter):
         target: Path,
         max_bytes: int,
         max_seconds: int,
+        progress_callback: Callable[[int], Awaitable[None]] | None = None,
     ) -> tuple[int, str, str]:
         info = await self._get_info(canonical_url)
         choices = self._build_formats(info)
@@ -277,7 +278,9 @@ class YtDlpAdapter(PlatformAdapter):
             "--no-playlist",
             "--no-warnings",
             "--quiet",
-            "--no-progress",
+            "--progress",
+            "--newline",
+            "--progress-template", "download:AW_PROGRESS:%(progress._percent)s",
             "--no-cache-dir",
             "--no-overwrites",
             "--no-continue",
@@ -315,10 +318,23 @@ class YtDlpAdapter(PlatformAdapter):
                 env=environment,
                 start_new_session=(os.name != "nt"),
             )
+            async def read_progress() -> None:
+                if process is None or process.stderr is None:
+                    return
+                while True:
+                    line = await process.stderr.readline()
+                    if not line:
+                        return
+                    match = re.search(rb"AW_PROGRESS:([0-9]+(?:\\.[0-9]+)?)", line)
+                    if match and progress_callback is not None:
+                        percent = max(0, min(99, int(float(match.group(1)))))
+                        await progress_callback(percent)
+
             try:
-                _stdout, stderr = await asyncio.wait_for(
-                    process.communicate(), timeout=max_seconds
+                await asyncio.wait_for(
+                    asyncio.gather(read_progress(), process.wait()), timeout=max_seconds
                 )
+                stderr = b""
             except TimeoutError as exc:
                 if os.name != "nt":
                     try:
