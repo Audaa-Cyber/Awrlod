@@ -362,6 +362,12 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
         headers={"X-Awrlod-Client-Token": browser_token},
     )
     assert response.status_code == 202
+    duplicate = client.post(
+        "/api/v1/downloads",
+        json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "format_id": "mp4-720"},
+        headers={"X-Awrlod-Client-Token": browser_token},
+    )
+    assert duplicate.status_code == 409
     job_id = response.json()["job_id"]
     store = JobStore(str(tmp_path / "jobs.sqlite3"), encryption_key)
     now = time.time()
