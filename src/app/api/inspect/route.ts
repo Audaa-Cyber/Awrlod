@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { BodyTooLargeError, InvalidJsonBodyError, parseJsonBody } from "@/lib/request-body";
+import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
