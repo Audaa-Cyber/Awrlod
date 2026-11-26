@@ -88,7 +88,7 @@ export default function Home() {
         <section className="hero" id="download" aria-labelledby="hero-title">
           <div className="hero-copy-block">
             <h1 id="hero-title">Download Videos<br /><span>in Seconds.</span></h1>
-            <p className="hero-description">Paste a video link, choose its platform, and check what’s available. </p>
+            <p className="hero-description">Paste a video link and check whether it’s currently available to process.</p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
             <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
@@ -142,15 +142,15 @@ export default function Home() {
         </section>
 
         <section className="benefits" aria-label="Awrlod benefits">
-          <article className="benefit"><Zap size={23} strokeWidth={1.7} /><h2>Quick to use</h2><p>Paste a link and check its availability in a few steps.</p></article>
+          <article className="benefit"><Zap size={23} strokeWidth={1.7} /><h2>Easy to use</h2><p>Check a video link in just a few steps.</p></article>
           <article className="benefit"><Check size={23} strokeWidth={1.7} /><h2>No account</h2><p>No sign-up, profile, or saved download history.</p></article>
           <article className="benefit"><LockKeyhole size={23} strokeWidth={1.7} /><h2>Privacy-minded</h2><p>Designed around temporary processing, not a personal media library.</p></article>
         </section>
 
         <section className="content-section" id="platforms">
-          <div className="section-heading"><div><span className="section-kicker">SUPPORTED PLATFORMS</span><h2>Links from the platforms you use.</h2></div><p></p></div>
+          <div className="section-heading"><div><span className="section-kicker">SUPPORTED PLATFORMS</span><h2>Check links from the platforms you use.</h2></div><p></p></div>
           <div className="platform-list">
-            {platforms.map((item, index) => <div className="platform-row" key={item.id}><span className="row-index">0{index + 1}</span><PlatformIcon platform={item} /><strong>{item.name}</strong><span className="platform-note">Link recognition available</span><span className="availability">Download integration not enabled</span></div>)}
+            {platforms.map((item, index) => <div className="platform-row" key={item.id}><span className="row-index">0{index + 1}</span><PlatformIcon platform={item} /><strong>{item.name}</strong><span className="platform-note">Link recognized</span><span className="availability">Downloads not available yet</span></div>)}
           </div>
           <p className="fine-print"></p>
         </section>
@@ -158,38 +158,41 @@ export default function Home() {
         <section className="content-section" id="how-it-works">
           <div className="section-heading"><div><span className="section-kicker">HOW IT WORKS</span><h2>Three steps. That’s it.</h2></div><p></p></div>
           <div className="steps-grid">
-            <article className="step"><span className="step-number">01</span><div><h3>Copy your video link</h3><p>Copy the URL from the video page or the platform’s share option.</p></div></article>
-            <article className="step"><span className="step-number">02</span><div><h3>Choose the platform</h3><p>Select YouTube, TikTok, Instagram, Facebook, or X, then search the link.</p></div></article>
-            <article className="step"><span className="step-number">03</span><div><h3>Check available options</h3><p>When a permitted integration is active, Awrlod can show real metadata and available formats before delivery.</p></div></article>
+            <article className="step"><span className="step-number">01</span><div><h3>Copy a video link</h3><p>Copy the video’s link using the platform’s Share option.</p></div></article>
+            <article className="step"><span className="step-number">02</span><div><h3>Select its platform</h3><p>Choose the platform the video comes from, then select Search.</p></div></article>
+            <article className="step"><span className="step-number">03</span><div><h3>See whether it’s available</h3><p>If downloading becomes available for that source, you’ll see the video details and available download options here.</p></div></article>
           </div>
         </section>
 
         <section className="content-section" id="formats">
           <div className="section-heading"><div><span className="section-kicker">FORMATS & QUALITY</span><h2>Choose from what’s really there.</h2></div><p></p></div>
           <div className="format-grid">
-            <article className="format-item"><span className="format-label">VIDEO QUALITY</span><h3>Available resolutions</h3><p>Options should reflect the actual streams returned by the source. If a resolution is unavailable, it should not appear in the list.</p></article>
-            <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Supported containers and audio options should be shown before you start. No misleading labels or artificial upscaling claims.</p></article>
-            <article className="format-item"><span className="format-label">MEDIA PROCESSING</span><h3>Keep the original quality</h3><p>Where permitted, separate audio and video streams can be combined without unnecessary re-encoding.</p></article>
+            <article className="format-item"><span className="format-label">VIDEO QUALITY</span><h3>Available resolutions</h3><p>Available resolutions depend on the video. Only qualities actually provided by the source should be offered.</p></article>
+            <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Available file formats will be shown before you download. A video won't be advertised in a quality it doesn't have.</p></article>
+            <article className="format-item"><span className="format-label">MEDIA PROCESSING</span><h3>Keep the original quality</h3><p>When a source provides separate audio and video, Awrlod can combine them while preserving the available quality.</p></article>
           </div>
         </section>
 
         <section className="privacy-band" id="privacy">
           <div className="privacy-title"><span className="section-kicker">BUILT WITH PRIVACY IN MIND</span><h2>Your links aren’t a library.</h2></div>
-          <p></p>
+          <p>You can check links without creating an account. Awrlod is designed not to keep a personal library of your activity.</p>
           <ul><li><Check size={15} /> No sign-up or profile</li><li><Check size={15} /> No persistent download history</li></ul>
         </section>
 
         <section className="content-section faq-section" id="faq">
           <div className="section-heading"><div><span className="section-kicker">FREQUENTLY ASKED QUESTIONS</span><h2>Good to know.</h2></div><p></p></div>
           <div className="faq-list">
-            <details><summary>What is Awrlod?</summary><p>Awrlod is a web-based video link tool. It is designed to recognize supported video URLs and, when permitted integrations are available, present real media details and download options.</p></details>
-            <details><summary>How do I use Awrlod to check a video link?</summary><p>Paste the video URL, choose the platform that hosts it, and select Search. Awrlod checks whether the link belongs to a recognized source. Download options will appear only when that source has an active, permitted integration.</p></details>
-            <details><summary>Which platforms does Awrlod support?</summary><p>Awrlod currently recognizes links from YouTube, TikTok, Instagram, Facebook, and X. Recognition does not mean downloads are enabled for every platform.</p></details>
-            <details><summary>Can I download videos in HD or 4K?</summary><p>Quality depends on the media actually made available by the source and the permissions for that content. Awrlod should show only available resolutions, not invent higher quality options.</p></details>
-            <details><summary>Do I need to create an account?</summary><p>No account or sign-up is part of the product design. There is no personal download library or persistent download history.</p></details>
-            <details><summary>Does Awrlod store my videos or links?</summary><p>The product is designed for temporary processing rather than permanent media storage. Temporary files should be removed after delivery or expiry. Do not submit private links or content you do not have permission to use.</p></details>
-            <details><summary>Why might a link not be available?</summary><p>A link may be unsupported, private, restricted, unavailable in the source, or served by a platform without an enabled permitted integration. Awrlod should explain these cases instead of promising a download that cannot be provided.</p></details>
-            <details><summary>Is it okay to download any video?</summary><p>Only download content you own or have permission to save, and follow the source platform’s terms and applicable law. A public URL does not automatically grant permission to download or reuse its content.</p></details>
+            <details><summary>What is Awrlod?</summary><p>Awrlod is a simple video link tool. Paste a link to check its source and whether downloading is currently available.</p></details>
+            <details><summary>How do I use Awrlod?</summary><p>Copy the video link, paste it into the box, choose the platform and select Search. If downloading is supported for that video, the available options will appear here.</p></details>
+            <details><summary>Can I download videos right now?</summary><p>Not yet. Awrlod can currently recognize links from the platforms listed on this page, but video downloading is not active. We’ll show download options here once a supported source is ready.</p></details>
+            <details><summary>Which platforms can I use?</summary><p>Awrlod currently recognizes links from YouTube, TikTok, Instagram, Facebook and X. Link recognition does not mean that video downloads are available for that platform.</p></details>
+            <details><summary>Can I choose the video quality?</summary><p>When downloads become available, you’ll be able to choose from the qualities actually provided for that video. If 1080p or 4K isn't available, it won't be offered.</p></details>
+            <details><summary>Do I need to create an account?</summary><p>No. You can use Awrlod without signing up or creating a profile.</p></details>
+            <details><summary>Where will my video be saved?</summary><p>When downloading is available, the file will be saved using your browser’s normal download settings. You can usually find it in your Downloads folder.</p></details>
+            <details><summary>Why isn't my link working?</summary><p>Check that the link is complete and that the video is publicly accessible. Some links may be private, restricted, removed or from a source Awrlod cannot currently process.</p></details>
+            <details><summary>Is Awrlod free?</summary><p>Awrlod is currently being developed. We’ll publish clear pricing information if that changes.</p></details>
+            <details><summary>Can I download any video I find online?</summary><p>No. Only download videos you own or have permission to save, and follow the platform’s terms and applicable laws. A public link does not automatically give you permission to download or reuse a video.</p></details>
+            <details><summary>Does Awrlod keep my downloads?</summary><p>Awrlod is designed without user accounts or a permanent download history. When temporary media processing is introduced, files will be kept only as long as needed to complete the download or until they expire.</p></details>
           </div>
         </section>
 
