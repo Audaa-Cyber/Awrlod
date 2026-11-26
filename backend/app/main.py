@@ -5,16 +5,26 @@ registered, reviewed platform adapters. No adapter is enabled by default.
 """
 import asyncio
 import ipaddress
+import hashlib
+import hmac
 import os
+import re
+import time
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.platforms import PLATFORMS
+from app.jobs import JobConfigurationError, JobStore
+from app.download_tokens import DownloadTokenError, issue_download_token, verify_download_token
 from app.quotas import QuotaConfigurationError, QuotaService
 from app.adapters.registry import adapter_registry
 from app.security import ApiHardeningMiddleware
 from app.schemas import (
+    DownloadJobResponse,
+    DownloadRequest,
     InspectRequest,
     InspectResponse,
     PlatformResponse,
@@ -232,3 +242,131 @@ async def search_video(request: InspectRequest, http_request: Request, response:
             status_code=502,
             detail="The platform integration returned invalid video details.",
         ) from exc
+
+
+
+def _job_owner_hash(browser_token: str | None) -> str:
+    if not browser_token or not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", browser_token):
+        raise HTTPException(status_code=400, detail="A valid browser session is required.")
+    secret = os.getenv("AWRLOD_JOB_OWNER_SECRET", "").encode("utf-8")
+    if len(secret) < 32:
+        raise HTTPException(status_code=503, detail="Download job ownership is not configured.")
+    return hmac.new(secret, browser_token.encode("ascii"), hashlib.sha256).hexdigest()
+
+
+@app.post("/api/v1/downloads", response_model=DownloadJobResponse, status_code=202)
+async def create_download(request: DownloadRequest, http_request: Request) -> DownloadJobResponse:
+    """Queue a permitted format for background processing."""
+    try:
+        canonical_url, platform = validate_video_url(request.url)
+    except InvalidVideoURL as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    adapter = adapter_registry.get(platform.id)
+    if adapter is None:
+        raise HTTPException(status_code=503, detail="This platform has no enabled, permitted download integration.")
+
+    try:
+        formats = await asyncio.wait_for(adapter.get_formats(canonical_url), timeout=15)
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="The platform integration took too long to respond.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="The platform integration could not verify this format.") from exc
+
+    if not any(item.format_id == request.format_id for item in formats):
+        raise HTTPException(status_code=422, detail="The selected format is not available for this video.")
+
+    browser_token = http_request.headers.get("x-awrlod-client-token")
+    owner_hash = _job_owner_hash(browser_token)
+    try:
+        quota_service = QuotaService.from_environment()
+        reservation = await asyncio.to_thread(
+            quota_service.reserve_download,
+            resolve_client_ip(http_request),
+            canonical_url,
+            browser_token,
+        )
+    except QuotaConfigurationError as exc:
+        raise HTTPException(status_code=503, detail="Download quotas are not configured.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid client identity.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Download quota service is temporarily unavailable.") from exc
+
+    if reservation.status == "limit_reached":
+        raise HTTPException(status_code=429, detail="Daily download limit reached.", headers={"Retry-After": "86400"})
+    if reservation.status == "already_downloaded":
+        raise HTTPException(status_code=409, detail="This video has already been downloaded today.")
+    if reservation.status == "in_progress":
+        raise HTTPException(status_code=409, detail="A download for this video is already in progress.")
+
+    try:
+        store = JobStore.from_environment()
+        job_id = await asyncio.to_thread(
+            store.create,
+            owner_hash,
+            platform.id,
+            request.format_id,
+            canonical_url,
+            reservation.reservation_id,
+            now=time.time(),
+        )
+    except (JobConfigurationError, Exception) as exc:
+        await asyncio.to_thread(quota_service.release_download, reservation.reservation_id)
+        raise HTTPException(status_code=503, detail="Download job storage is not configured or unavailable.") from exc
+
+    job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
+    assert job is not None
+    return DownloadJobResponse(
+        job_id=job.id, status=job.status, created_at=job.created_at,
+        expires_at=job.expires_at, attempts=job.attempts,
+    )
+
+
+@app.get("/api/v1/jobs/{job_id}", response_model=DownloadJobResponse)
+async def get_download_job(job_id: str, http_request: Request) -> DownloadJobResponse:
+    owner_hash = _job_owner_hash(http_request.headers.get("x-awrlod-client-token"))
+    try:
+        store = JobStore.from_environment()
+    except JobConfigurationError as exc:
+        raise HTTPException(status_code=503, detail="Download job storage is unavailable.") from exc
+    job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Download job not found.")
+    download_url = None
+    if job.status == "completed" and job.download_token_expires_at:
+        expiry = min(int(job.download_token_expires_at), int(time.time()) + 300)
+        try:
+            token = issue_download_token(job.id, expiry)
+            download_url = f"/api/v1/downloads/{token}"
+        except DownloadTokenError as exc:
+            raise HTTPException(status_code=503, detail="Download delivery is not configured.") from exc
+    return DownloadJobResponse(
+        job_id=job.id, status=job.status, created_at=job.created_at,
+        expires_at=job.expires_at, attempts=job.attempts,
+        download_url=download_url, file_name=job.file_name,
+        file_size_bytes=job.file_size_bytes, error_code=job.error_code,
+    )
+
+
+@app.get("/api/v1/downloads/{token}")
+async def deliver_download(token: str) -> FileResponse:
+    try:
+        job_id = verify_download_token(token)
+        store = JobStore.from_environment()
+    except (DownloadTokenError, JobConfigurationError) as exc:
+        raise HTTPException(status_code=404, detail="Download link is invalid or expired.") from exc
+    item = await asyncio.to_thread(store.get_completed_file, job_id, now=time.time())
+    if item is None:
+        raise HTTPException(status_code=404, detail="Download link is invalid or expired.")
+    raw_path, filename, content_type, _size = item
+    root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
+    file_path = Path(raw_path).resolve()
+    if file_path.parent != root or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Download file is no longer available.")
+    return FileResponse(
+        path=file_path,
+        media_type=content_type,
+        filename=filename,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
