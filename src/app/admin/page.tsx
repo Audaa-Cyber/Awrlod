@@ -17,6 +17,8 @@ type Analytics = {
     download_failures: number;
     success_rate: number;
     average_processing_seconds: number;
+    delivered_bytes: number;
+    delivered_files: number;
   };
   daily: { date: string; visits: number; searches: number; downloads: number; failures: number }[];
   platforms: { name: string; downloads_and_searches: number }[];
@@ -223,6 +225,7 @@ export default function AdminPage() {
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Successful downloads</span><Download size={16} /></div><strong>{number(summary!.downloads)}</strong><small>{number(summary!.download_failures)} failed attempts</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Download success rate</span><Gauge size={16} /></div><strong>{summary!.success_rate.toFixed(1)}<em>%</em></strong><small>Completed / attempted downloads</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Avg. processing time</span><Clock3 size={16} /></div><strong>{summary!.average_processing_seconds.toFixed(1)}<em>s</em></strong><small>Across completed and failed jobs</small></article>
+            <article className="admin-stat-card"><div className="admin-stat-top"><span>Delivered volume</span><HardDrive size={16} /></div><strong>{bytes(summary!.delivered_bytes)}</strong><small>{number(summary!.delivered_files)} completed file responses</small></article>
           </div>
 
           <div className="admin-chart-grid">
