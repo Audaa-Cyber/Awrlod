@@ -460,6 +460,12 @@ export default function Home() {
             <div className="footer-identity">
               <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
               <p>Simple video links. Clear choices.<br />No account. No clutter.</p>
+              <div className="footer-platforms" aria-label="Platform integrations">
+                <span className="footer-platform-label">PLATFORMS</span>
+                <div className="footer-platform-icons">
+                  {platforms.map((item) => <span key={item.id} title={item.name}><PlatformIcon platform={item} /></span>)}
+                </div>
+              </div>
             </div>
             <div className="footer-nav-group">
               <span className="footer-heading">EXPLORE</span>
