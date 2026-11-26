@@ -94,6 +94,10 @@ def _check_login_rate(request: Request) -> str:
     with _attempts_lock:
         recent = [stamp for stamp in _attempts[key] if now - stamp < 900]
         _attempts[key] = recent
+        if len(_attempts) > 2048:
+            for stale_key in list(_attempts)[:512]:
+                if not _attempts[stale_key]:
+                    _attempts.pop(stale_key, None)
         if len(recent) >= 8:
             raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again in 15 minutes.")
         _attempts[key].append(now)
