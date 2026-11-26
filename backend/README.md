@@ -1,12 +1,14 @@
 # Awrlod API
 
-The API is a separate FastAPI service. The API validates URLs, reports platform availability, and exposes an adapter-backed metadata/format discovery endpoint. No concrete provider adapter is enabled by default, so metadata search currently returns 503 and no outbound provider requests are made.
+The API validates links, discovers metadata through explicitly registered adapters, and queues authorized media downloads. No concrete provider adapter is enabled by default, so the five target platforms remain unavailable until a reviewed integration is registered.
 
 ## Requirements
 
 - Python 3.11 or newer
 - pip
-- A random quota HMAC secret of at least 32 bytes for metadata search.
+- Separate random secrets for quota HMAC, job ownership, and download-token signing (at least 32 bytes each)
+- A generated Fernet key for encrypting queued source URLs
+- Exact approved CDN hostnames in `AWRLOD_MEDIA_HOSTS`
 
 ## Run locally
 
@@ -18,16 +20,28 @@ backend/.venv/Scripts/Activate.ps1
 python -m pip install -r backend/requirements.txt
 $env:PYTHONPATH = "backend"
 $env:AWRLOD_QUOTA_HMAC_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:AWRLOD_JOB_OWNER_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:AWRLOD_DOWNLOAD_TOKEN_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:AWRLOD_JOB_ENCRYPTION_KEY = python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 $env:AWRLOD_QUOTA_DB_PATH = "backend/.data/quotas.sqlite3"
+$env:AWRLOD_JOB_DB_PATH = "backend/.data/jobs.sqlite3"
+$env:AWRLOD_TEMP_STORAGE = "backend/.data/media"
 uvicorn app.main:app --reload --app-dir backend
 ```
+
+Start a second terminal for the worker, activate the same environment, set the same secrets and paths, then run:
+
+```powershell
+$env:PYTHONPATH = "backend"
+python -m app.worker
+```
+
+The API and worker must share the same persistent database paths, encryption key, quota secret, and private media volume. The worker needs exact media CDN hostnames in `AWRLOD_MEDIA_HOSTS`; leave this empty until a provider adapter and its media hosts are reviewed.
 
 API: http://127.0.0.1:8000  
 OpenAPI docs: http://127.0.0.1:8000/api/docs
 
 ## Test
-
-From the repository root, with the virtual environment activated:
 
 ```powershell
 $env:PYTHONPATH = "backend"
@@ -38,35 +52,38 @@ python -m pytest backend/tests -q
 
 - `GET /api/v1/health`
 - `GET /api/v1/platforms`
-- `POST /api/v1/inspect` with JSON body `{"url":"https://..."}`
-- `POST /api/v1/search` with the same request body; requires a reviewed adapter registered at startup.
+- `POST /api/v1/inspect`
+- `POST /api/v1/search`
+- `POST /api/v1/downloads` with `url` and `format_id`; requires a permitted adapter, browser-session header, and configured quotas/job storage.
+- `GET /api/v1/jobs/{job_id}` with the same browser-session header.
+- `GET /api/v1/downloads/{signed_token}` streams a completed temporary file.
 
-Copy `backend/.env.example` to `backend/.env` as a reference for the backend environment variables. The backend process does not automatically load the Next.js `.env.local`; set the variables in its environment as shown above.
+The Next.js proxy currently issues the browser-session cookie on the search route. Any frontend download/job proxy must forward its HttpOnly cookie as `X-Awrlod-Client-Token`; do not expose this token to browser JavaScript.
 
-## Daily quotas
+## Download jobs
 
-- Metadata searches are limited to 20 per browser identity per UTC day, with a 100-search aggregate ceiling per IP.
-- The quota identity is HMAC-derived from the direct peer IP and a random browser-session token. The Next.js proxy sends the token in `X-Awrlod-Client-Token`; browsers receive it only as an HttpOnly, SameSite=Strict session cookie.
-- The token must be a random URL-safe value between 16 and 128 characters. Do not use a fingerprint.
-- Downloads are limited to 10 unique videos per browser identity per UTC day, with a 50-video aggregate ceiling per IP. A completed video is deduplicated across browser sessions sharing the same IP.
-- The SQLite ledger stores only HMAC digests, never raw IP addresses, browser tokens, URLs, or provider video IDs.
-- SQLite is single-node only. Production multi-replica deployment requires a shared transactional quota store and a persistent private volume.
-- The API trusts `X-Forwarded-For` only when the direct peer IP exactly matches `AWRLOD_TRUSTED_PROXY_IPS`. Configure only proxies that overwrite this header; never add arbitrary clients or use a wildcard.
+- Job states: `queued`, `processing`, `completed`, `failed`, `expired`.
+- Workers claim jobs transactionally with a 90-second lease and renew it while processing. Expired leases can be reclaimed; retries are capped at three attempts.
+- Source URLs are encrypted at rest with Fernet. Job ownership is scoped to an HMAC of the random browser-session token.
+- A successful job gets a short-lived HMAC-signed download token. Delivery is streamed from a private temporary directory and never exposed as a public static file.
+- Jobs and files expire after one hour. The worker removes expired files and releases abandoned quota reservations.
+- Download quota reservations last two hours to cover queueing and processing. Successful jobs commit the reservation; terminal failures release it.
+- SQLite and local disk are single-node only. Multi-replica production needs a shared transactional database, shared private object storage, and a distributed queue or equivalent atomic lease backend.
+- Configure the worker's outbound network egress firewall. The worker requires HTTPS and exact allowlisted media hosts, rejects non-public DNS answers, disallows redirects, and enforces a byte limit. DNS validation alone does not eliminate DNS-rebinding risk.
+- This worker currently transfers one provider-authorized media asset. Separate audio/video merging with FFmpeg is a later processing step; adapters must currently supply a single playable asset.
 
-## API hardening
+## Quotas and privacy
 
-- Request bodies are capped at 16 KiB, including chunked requests without a content length.
-- API responses are marked `Cache-Control: no-store`.
-- Defensive headers include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
-- CORS uses an explicit origin list and does not allow credentials.
+- Searches: 20 per browser identity and 100 aggregate per IP per UTC day.
+- Unique downloads: 10 per browser identity and 50 aggregate per IP per UTC day.
+- The quota ledger stores HMAC digests, not raw IPs, browser tokens, URLs, or provider IDs.
+- The API trusts forwarded IP headers only from exact configured proxy peer IPs. The ingress proxy must overwrite/sanitize forwarded headers.
+- SQLite is single-node only and requires persistent private storage.
 
 ## Security boundary
 
-- HTTPS only.
-- Explicit host allowlist; no wildcard domain matching.
-- Reject credentials, custom ports, IP literals, and local hostnames.
-- URL validation itself performs no DNS lookup or outbound HTTP request. Any future adapter must apply the outbound network controls documented in the architecture.
-- Submitted URLs are not echoed in API responses or intentionally logged.
-- Every integration is unavailable until its permitted access path is reviewed and implemented.
-
-This is not yet a production SSRF defense for a future fetching service. Before any adapter performs network access, add DNS/IP validation at connection time, redirect revalidation, DNS-rebinding protection, egress restrictions, request timeouts, response-size limits, and isolated workers.
+- URL validation uses an explicit platform host allowlist and performs no outbound requests.
+- The worker fetches only HTTPS URLs whose exact hostname appears in `AWRLOD_MEDIA_HOSTS`; redirects are rejected.
+- Production must additionally enforce outbound egress restrictions that block private, loopback, link-local, and metadata-service networks, including after DNS resolution.
+- Do not register adapters until their documented provider permissions and API scopes are reviewed.
+- Never bypass authentication, DRM, paywalls, access controls, or platform restrictions.
