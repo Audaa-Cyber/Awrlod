@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { siFacebook, siInstagram, siTiktok, siX, siYoutube } from "simple-icons";
 import { Check, ChevronDown, Clipboard, Download, Link2, LockKeyhole, Menu, Moon, Search, Sun, Zap, X as CloseIcon } from "lucide-react";
 
@@ -26,6 +26,7 @@ type DownloadJobPayload = {
   file_name?: string | null;
   file_size_bytes?: number | null;
   error_code?: string | null;
+  progress_percent?: number;
   detail?: string;
 };
 type SearchPayload = {
@@ -88,6 +89,7 @@ export default function Home() {
   const [selectedFormatId, setSelectedFormatId] = useState<string | null>(null);
   const [downloadJob, setDownloadJob] = useState<DownloadJobPayload | null>(null);
   const [downloadError, setDownloadError] = useState("");
+  const autoDownloadedJob = useRef<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const light = theme === "light";
   const detectedPlatform = platforms.find((item) => item.id === detected);
@@ -97,6 +99,18 @@ export default function Home() {
     setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null);
     setSelectedFormatId(null); setDownloadJob(null); setDownloadError("");
   }
+
+  useEffect(() => {
+    if (!downloadJob || downloadJob.status !== "completed" || !downloadJob.download_url || autoDownloadedJob.current === downloadJob.job_id) return;
+    autoDownloadedJob.current = downloadJob.job_id;
+    const anchor = document.createElement("a");
+    anchor.href = downloadJob.download_url;
+    anchor.download = downloadJob.file_name || "video";
+    anchor.rel = "noreferrer";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }, [downloadJob]);
 
   const activeJobId = downloadJob?.job_id;
   const activeJobStatus = downloadJob?.status;
@@ -298,9 +312,9 @@ export default function Home() {
                   </div>
                   <button className="download-action-button" type="button" onClick={() => void startDownload()} disabled={!selectedFormatId || (!!downloadJob && downloadJob.status !== "failed" && downloadJob.status !== "expired")}>Download selected format <Download size={15} /></button>
                   {downloadJob && <div className="download-job-status" role="status" aria-live="polite">
-                    {downloadJob.status === "queued" && "Queued. Waiting for a worker…"}
-                    {downloadJob.status === "processing" && "Processing your video…"}
-                    {downloadJob.status === "completed" && downloadJob.download_url && <a href={downloadJob.download_url}>Download {downloadJob.file_name || "your video"} <Download size={14} /></a>}
+                    {downloadJob.status === "queued" && "Processing"}
+                    {downloadJob.status === "processing" && "Processing" + (typeof downloadJob.progress_percent === "number" && downloadJob.progress_percent > 0 ? " · " + downloadJob.progress_percent + "%" : "")}
+                    {downloadJob.status === "completed" && "Your download is starting."}
                     {downloadJob.status === "failed" && "The download could not be completed. " + (downloadJob.error_code || "")}
                     {downloadJob.status === "expired" && "This download job has expired. Search again to create a new one."}
                   </div>}
