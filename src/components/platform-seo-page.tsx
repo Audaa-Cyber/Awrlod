@@ -137,7 +137,7 @@ export function PlatformSeoPage({ platform, slug }: { platform: PlatformLanding;
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: origin + "/" },
-      { "@type": "ListItem", position: 2, name: platform.title, item: pageUrl },
+      { "@type": "ListItem", position: 2, name: platform.title, item: origin + "/" + slug },
     ],
   } : null;
   const structuredData = {
