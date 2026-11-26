@@ -1,0 +1,103 @@
+import sqlite3
+import time
+
+from cryptography.fernet import Fernet
+
+from app.download_tokens import DownloadTokenError, issue_download_token, verify_download_token
+from app.jobs import JobStore
+
+
+def make_store(tmp_path):
+    return JobStore(str(tmp_path / "jobs.sqlite3"), Fernet.generate_key().decode())
+
+
+def create_job(store, now=None):
+    return store.create(
+        "owner-hash", "youtube", "format-720", "https://youtu.be/example",
+        "quota-reservation-1", now=time.time() if now is None else now,
+    )
+
+
+def test_job_payload_is_encrypted_at_rest(tmp_path):
+    store = make_store(tmp_path)
+    create_job(store, now=1000)
+    with sqlite3.connect(tmp_path / "jobs.sqlite3") as db:
+        value = db.execute("SELECT encrypted_url FROM download_jobs").fetchone()[0]
+    assert b"youtu.be" not in value
+
+
+def test_worker_claims_queued_job_and_lease_blocks_second_worker(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    first = store.claim_next("worker-a", now=1001, lease_seconds=60)
+    assert first is not None and first.id == job_id
+    assert first.canonical_url == "https://youtu.be/example"
+    assert store.claim_next("worker-b", now=1010) is None
+
+
+def test_expired_worker_lease_can_be_recovered(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    assert store.claim_next("worker-a", now=1001, lease_seconds=10)
+    recovered = store.claim_next("worker-b", now=1012, lease_seconds=10)
+    assert recovered is not None
+    assert recovered.id == job_id
+    assert recovered.lease_owner == "worker-b"
+    assert recovered.attempts == 2
+
+
+def test_only_current_lease_owner_can_complete(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    store.claim_next("worker-a", now=1001, lease_seconds=60)
+    assert not store.complete(
+        job_id, "worker-b", file_path=str(tmp_path / "x.media"),
+        file_name="x.mp4", content_type="video/mp4", file_size_bytes=10, now=1002,
+    )
+    assert store.complete(
+        job_id, "worker-a", file_path=str(tmp_path / "x.media"),
+        file_name="x.mp4", content_type="video/mp4", file_size_bytes=10, now=1002,
+    )
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None and job.status == "completed"
+    assert store.get_completed_file(job_id, now=1003) is not None
+
+
+def test_job_status_is_scoped_to_owner(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    assert store.get_owned(job_id, "someone-else") is None
+    assert store.get_owned(job_id, "owner-hash") is not None
+
+
+def test_expired_job_cleanup_returns_file_and_quota_reservation(tmp_path):
+    store = make_store(tmp_path)
+    job_id = store.create(
+        "owner-hash", "youtube", "format-720", "https://youtu.be/example",
+        "quota-reservation-2", ttl_seconds=10, now=1000,
+    )
+    claimed = store.claim_next("worker-a", now=1001)
+    assert claimed is not None and claimed.id == job_id
+    store.complete(
+        job_id, "worker-a", file_path=str(tmp_path / "expired.media"),
+        file_name="expired.mp4", content_type="video/mp4", file_size_bytes=10, now=1002,
+    )
+    expired = store.cleanup_expired(now=1011)
+    assert expired == [(str(tmp_path / "expired.media"), "quota-reservation-2")]
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None and job.status == "expired"
+
+
+def test_download_token_is_signed_and_expires():
+    token = issue_download_token("12345678-1234-1234-1234-123456789012", 2000)
+    assert verify_download_token(token, now=1999) == "12345678-1234-1234-1234-123456789012"
+    try:
+        verify_download_token(token + "tampered", now=1999)
+        assert False, "tampered token must fail"
+    except DownloadTokenError:
+        pass
+    try:
+        verify_download_token(token, now=2000)
+        assert False, "expired token must fail"
+    except DownloadTokenError:
+        pass
