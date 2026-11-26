@@ -337,49 +337,54 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
     """Queue up to eight independently selected videos as one ZIP download."""
     prepared: list[dict[str, str]] = []
     reservations: list[str] = []
-    quota_service = QuotaService.from_environment()
-    store = JobStore.from_environment()
+    try:
+        for item in request.items:
+            canonical_url, platform = validate_video_url(item.url)
+            if any(entry["url"] == canonical_url for entry in prepared):
+                raise HTTPException(status_code=422, detail="Remove duplicate video links before continuing.")
+            if adapter_registry.get(platform.id) is None:
+                raise HTTPException(status_code=503, detail="A selected platform has no enabled download integration.")
+            prepared.append({"url": canonical_url, "platform": platform.id, "format_id": item.format_id})
+    except InvalidVideoURL as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    adapters = [adapter_registry.get(entry["platform"]) for entry in prepared]
+    try:
+        discovered = await asyncio.wait_for(
+            asyncio.gather(*(adapter.get_formats(entry["url"]) for adapter, entry in zip(adapters, prepared) if adapter is not None)),
+            timeout=20,
+        )
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="A platform took too long to verify the selected formats.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Could not verify all selected video formats.") from exc
+    for entry, formats in zip(prepared, discovered):
+        if not any(option.format_id == entry["format_id"] for option in formats):
+            raise HTTPException(status_code=422, detail="One selected format is no longer available. Search that video again.")
+    try:
+        quota_service = QuotaService.from_environment()
+        store = JobStore.from_environment()
+    except (QuotaConfigurationError, JobConfigurationError) as exc:
+        raise HTTPException(status_code=503, detail="Bulk download storage or quotas are not configured.") from exc
     browser_token = http_request.headers.get("x-awrlod-client-token")
     owner_hash = _job_owner_hash(browser_token)
     peer_ip = resolve_client_ip(http_request)
     try:
-        for item in request.items:
-            canonical_url, platform = validate_video_url(item.url)
-            adapter = adapter_registry.get(platform.id)
-            if adapter is None:
-                raise HTTPException(status_code=503, detail="A selected platform has no enabled download integration.")
-            formats = await asyncio.wait_for(adapter.get_formats(canonical_url), timeout=15)
-            if not any(option.format_id == item.format_id for option in formats):
-                raise HTTPException(status_code=422, detail="One selected format is no longer available. Search that video again.")
-            video_hash = hashlib.sha256(canonical_url.encode("utf-8")).hexdigest()
+        for entry in prepared:
+            video_hash = hashlib.sha256(entry["url"].encode("utf-8")).hexdigest()
             reservation = await asyncio.to_thread(quota_service.reserve_download, peer_ip, video_hash, browser_token)
             if reservation.status != "reserved" or not reservation.reservation_id:
                 status_code = 429 if reservation.status == "limit_reached" else 409
                 detail = "Daily download limit reached." if status_code == 429 else "One selected video was already downloaded or is processing."
                 raise HTTPException(status_code=status_code, detail=detail)
             reservations.append(reservation.reservation_id)
-            prepared.append({"url": canonical_url, "platform": platform.id, "format_id": item.format_id})
-    except HTTPException:
-        for reservation_id in reservations:
-            await asyncio.to_thread(quota_service.release_download, reservation_id)
-        raise
-    except InvalidVideoURL as exc:
-        for reservation_id in reservations:
-            await asyncio.to_thread(quota_service.release_download, reservation_id)
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except TimeoutError as exc:
-        for reservation_id in reservations:
-            await asyncio.to_thread(quota_service.release_download, reservation_id)
-        raise HTTPException(status_code=504, detail="A platform took too long to verify a selected format.") from exc
-    except Exception as exc:
-        for reservation_id in reservations:
-            await asyncio.to_thread(quota_service.release_download, reservation_id)
-        raise HTTPException(status_code=502, detail="Could not verify all selected video formats.") from exc
-    try:
         job_id = await asyncio.to_thread(store.create, owner_hash, "__bulk__", "__bulk__", json.dumps(prepared, separators=(",", ":")), ",".join(reservations), now=time.time())
         job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
         assert job is not None
         return DownloadJobResponse(job_id=job.id, status=job.status, created_at=job.created_at, expires_at=job.expires_at, attempts=job.attempts, progress_percent=job.progress_percent)
+    except HTTPException:
+        for reservation_id in reservations:
+            await asyncio.to_thread(quota_service.release_download, reservation_id)
+        raise
     except Exception as exc:
         for reservation_id in reservations:
             await asyncio.to_thread(quota_service.release_download, reservation_id)
