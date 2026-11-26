@@ -47,7 +47,7 @@ python -m pytest backend/tests -q
 - The token must be a random URL-safe value between 16 and 128 characters. Do not use a fingerprint.
 - The SQLite ledger stores only HMAC digests, never raw IP addresses, browser tokens, URLs, or provider video IDs.
 - SQLite is single-node only. Production multi-replica deployment requires a shared transactional quota store and a persistent private volume.
-- Do not trust forwarded IP headers unless the ASGI server is configured with an explicit trusted-proxy allowlist.
+- The API trusts X-Forwarded-For only when the direct peer IP exactly matches AWRLOD_TRUSTED_PROXY_IPS. Configure only proxies that overwrite this header; never add arbitrary clients or use a wildcard.
 
 ## API hardening
 
