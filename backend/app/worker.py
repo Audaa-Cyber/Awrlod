@@ -22,6 +22,7 @@ from app.adapters.ytdlp import register_enabled_ytdlp_adapters
 from app.jobs import JobStore
 from app.quotas import QuotaService
 from app.metrics import MetricsService
+from app.paths import backend_data_path
 
 logging.basicConfig(level=os.getenv("AWRLOD_LOG_LEVEL", "INFO").upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("awrlod.worker")
@@ -212,7 +213,7 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
         return False
     processing_started = time.monotonic()
     logger.info("Claimed download job %s for platform %s (attempt %s)", claimed.id, claimed.platform, claimed.attempts)
-    temp_root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
+    temp_root = Path(backend_data_path("AWRLOD_TEMP_STORAGE", ".data/media"))
     temp_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name != "nt":
         os.chmod(temp_root, 0o700)
