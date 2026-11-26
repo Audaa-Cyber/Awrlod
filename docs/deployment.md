@@ -41,7 +41,7 @@ The web app listens on `127.0.0.1:3000`. The API is not published to the host; o
 
 ## 3. Put a TLS reverse proxy in front
 
-Configure the host's reverse proxy to send public HTTPS traffic to `http://127.0.0.1:3000`. The proxy must:
+Configure the host's reverse proxy to send public HTTPS traffic to `http://127.0.0.1:3000`. An Nginx example is provided in [nginx.conf.example](nginx.conf.example). Adapt the hostname and certificate paths before use. The proxy must:
 
 - Terminate TLS and redirect HTTP to HTTPS.
 - Overwrite `X-Real-IP` with the actual client IP. Strip any client-supplied `X-Real-IP` first.
