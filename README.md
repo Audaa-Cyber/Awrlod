@@ -14,36 +14,35 @@ A privacy-conscious, multi-platform video link experience.
 
 ## Current implementation status
 
-The responsive Next.js interface and initial FastAPI API are in place.
+The responsive Next.js interface, FastAPI API, and single-node download pipeline are implemented.
 
 Implemented:
 - HTTPS URL validation against an explicit host allowlist.
-- Rejection of credentials, custom ports, IP literals, local hostnames, and unsupported hosts.
-- Recognition of YouTube, TikTok, Instagram, Facebook, and X without outbound requests.
-- Health, platform-list, and inspect endpoints.
-- Typed platform adapter contracts and an explicit adapter registry.
-- Platform availability is derived from the registered adapter set, not hard-coded status labels.
-- API request bodies are capped at 16 KiB, including streamed requests without a declared content length.
-- API responses receive no-store and defensive browser security headers.
-- Adapter-backed metadata and format discovery endpoint with response validation and a 15-second timeout (no provider adapter is enabled by default).
-- HMAC-pseudonymized daily quota ledger: 20 searches and 10 unique download reservations per browser identity/day, plus IP-level aggregate ceilings, duplicate protection, and failed-download release.
-- Automated tests cover URL validation, registry behavior, request limits, response headers, metadata discovery, and quota transactions.
+- Recognition of YouTube, TikTok, Instagram, Facebook, and X.
+- yt-dlp adapter for metadata discovery, real format enumeration, and selected-format downloads.
+- FFmpeg merging of separate audio/video streams without re-encoding.
+- Explicit per-platform opt-in through `AWRLOD_YTDLP_ENABLED_PLATFORMS`; empty by default.
+- Download jobs with encrypted source URLs, owner-scoped sessions, worker leases, retries, signed delivery tokens, and automatic temporary-file cleanup.
+- File-size and processing-time limits; yt-dlp runs with user/system config, cookies, proxies, and playlist mode disabled.
+- HMAC-pseudonymized search/download quotas and defensive API request limits.
+- Tests for format selection, stream merging arguments, metadata cache, extractor/platform matching, and registration gates.
 
-Not implemented yet:
-- Provider-specific OAuth/API clients and verified platform permissions.
-- Concrete provider clients and live metadata retrieval (the adapter-backed API contract exists, but no provider adapter is enabled).
-- Download job orchestration and media transfer.
-- Shared multi-node quota storage, durable processing jobs, worker isolation, FFmpeg processing, and temporary object storage.
-- Production analytics, monitoring, and deployment.
+Not production-ready:
+- Platform permission and terms review is required before enabling each extractor.
+- yt-dlp support changes as upstream platforms change; some links will fail or expose fewer formats.
+- DRM-protected, login-only, paywalled, and anti-bot-protected resources are not supported.
+- SQLite and local media storage are single-node only.
+- Production still needs isolated workers, strict outbound egress controls, shared transactional job/quota storage, private object storage, monitoring, and load testing.
 
-Do not treat the current app as a functioning video downloader. No submitted URL is fetched by the current backend.
+A public URL is not proof of permission to download or reuse its content. No platform is enabled by default. See [backend setup](backend/README.md) before enabling any provider.
 
 ## Stack
 
 - Frontend: Next.js 15, React 19, TypeScript, Tailwind CSS.
-- Backend: Python 3.11+, FastAPI.
+- Backend: Python 3.11+, FastAPI, yt-dlp.
+- Media processing: FFmpeg and Node.js runtime for yt-dlp JavaScript challenge support.
 - Adapter contracts: typed asynchronous Python interfaces.
-- Planned infrastructure: Redis/Valkey, PostgreSQL, isolated workers, FFmpeg, and temporary object storage. These are not installed or active yet.
+- Current storage: SQLite and private local temporary files for single-node development; PostgreSQL and private object storage are required for multi-node production.
 
 ## Local development
 
