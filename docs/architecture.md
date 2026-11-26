@@ -28,7 +28,7 @@ Use a modular application with independently scalable background workers. Keep m
 | Adapter contract | Typed metadata, format, and authorized asset interfaces | Implemented |
 | Adapter registry | Explicit registration of reviewed integrations | Implemented; empty by default |
 | Provider clients | Documented API/OAuth communication | Not implemented |
-| Quota service | Search and unique-download limits | Not implemented |
+| Quota service | HMAC-pseudonymized daily search quota and unique-download reservation ledger | Implemented with single-node SQLite; shared production datastore still required |
 | Job queue | Processing coordination and recovery | Not implemented |
 | Worker | Authorized media transfer and processing | Not implemented |
 | Temporary storage | Short-lived media assets | Not implemented |
@@ -60,13 +60,19 @@ Before any adapter makes network requests, implement connection-time DNS/IP vali
 
 See [provider integration checklist](provider-integration-checklist.md).
 
-## 6. Processing lifecycle
+## 6. Quotas and privacy
+
+The quota service stores only HMAC-derived network/browser identity and provider video identifiers. It enforces 20 searches and 10 unique successful-download reservations per identity per UTC day. A download reservation is counted while active and becomes a completed unique download only after successful delivery; failed work releases the reservation. Duplicate completed or in-progress videos do not reserve another slot. Raw IPs, browser tokens, submitted URLs, and provider video IDs are not written to the quota database.
+
+The current ledger uses SQLite and is suitable only for a single API node with a persistent private volume. It is not a horizontally shared quota backend. Multi-replica production requires a shared transactional store such as PostgreSQL or Redis with atomic reservation semantics. Behind a reverse proxy, configure the ASGI server to trust forwarded client addresses only from explicitly trusted proxy IPs; never trust arbitrary X-Forwarded-For headers. The optional X-Awrlod-Client-Token should be a cryptographically random browser token, stored locally by the browser, not a fingerprint.
+
+## 7. Processing lifecycle
 
 Submitted → Validating → Rejected or Queued → Processing → Ready or Failed → Delivering → Completed or Failed → Expired.
 
 Every job must reach a terminal state. Production implementation requires worker leases, timeouts, retry limits, and recovery for abandoned jobs.
 
-## 7. Planned API
+## 8. Planned API
 
 | Method | Endpoint | Purpose | Status |
 |---|---|---|---|
@@ -78,7 +84,7 @@ Every job must reach a terminal state. Production implementation requires worker
 | POST | /api/v1/downloads | Request processing for selected format | Planned |
 | GET | /api/v1/downloads/{token} | Retrieve temporary download | Planned |
 
-## 8. Media processing rules
+## 9. Media processing rules
 
 - Prefer stream copy where compatible.
 - Merge separate audio/video streams only when required and permitted.
@@ -88,6 +94,6 @@ Every job must reach a terminal state. Production implementation requires worker
 - Validate output before issuing a download link.
 - Use private storage, short-lived signed delivery tokens, and automatic lifecycle deletion.
 
-## 9. Hosting gate
+## 10. Hosting gate
 
 Verify support for the API runtime, background workers, FFmpeg, outbound networking, queue, private temporary storage, CPU/RAM, bandwidth, and execution limits before selecting a production host.
