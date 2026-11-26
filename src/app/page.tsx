@@ -332,7 +332,10 @@ export default function Home() {
               {bulkError && <p className="bulk-error" role="alert">{bulkError}</p>}
               {bulkItems.length > 0 && <div className="bulk-item-list">
                 {bulkItems.map((item, index) => <article className="bulk-item-card" key={item.key}>
-                  {item.metadata.thumbnail_url && <img src={item.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />}
+                  {item.metadata.thumbnail_url && <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={item.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />
+                  </>}
                   <div className="bulk-item-details">
                     <div className="bulk-item-heading"><strong>{item.metadata.title}</strong><button type="button" onClick={() => setBulkItems((current) => current.filter((entry) => entry.key !== item.key))} disabled={bulkJobActive}>Remove</button></div>
                     <span>{platforms.find((entry) => entry.id === item.metadata.platform)?.name || item.metadata.platform} · {formatDuration(item.metadata.duration_seconds)}</span>
