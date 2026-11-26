@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   const origin = getSiteOrigin(request.nextUrl.origin);
   const body = `User-agent: *
 Allow: /
-Disallow: /api/
+Disallow: /api/\nDisallow: /admin
 
 Sitemap: ${origin}/sitemap.xml
 `;
