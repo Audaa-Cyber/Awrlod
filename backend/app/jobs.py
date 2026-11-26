@@ -11,7 +11,6 @@ from typing import Literal
 
 from cryptography.fernet import Fernet, InvalidToken
 
-
 JobStatus = Literal["queued", "processing", "completed", "failed", "expired"]
 
 
@@ -33,6 +32,7 @@ class DownloadJob:
     file_size_bytes: int | None = None
     content_type: str | None = None
     error_code: str | None = None
+    download_token_expires_at: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +43,7 @@ class ClaimedJob:
     canonical_url: str
     lease_owner: str
     attempts: int
+    quota_reservation_id: str
 
 
 class JobStore:
@@ -77,31 +78,19 @@ class JobStore:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS download_jobs (
-                    id TEXT PRIMARY KEY,
-                    owner_hash TEXT NOT NULL,
-                    platform TEXT NOT NULL,
-                    format_id TEXT NOT NULL,
-                    encrypted_url BLOB NOT NULL,
+                    id TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, platform TEXT NOT NULL,
+                    format_id TEXT NOT NULL, encrypted_url BLOB NOT NULL,
+                    quota_reservation_id TEXT NOT NULL,
                     status TEXT NOT NULL CHECK (status IN ('queued','processing','completed','failed','expired')),
-                    attempts INTEGER NOT NULL DEFAULT 0,
-                    max_attempts INTEGER NOT NULL DEFAULT 3,
-                    lease_owner TEXT,
-                    lease_expires_at REAL,
-                    heartbeat_at REAL,
-                    file_path TEXT,
-                    file_name TEXT,
-                    content_type TEXT,
-                    file_size_bytes INTEGER,
-                    error_code TEXT,
-                    created_at REAL NOT NULL,
-                    updated_at REAL NOT NULL,
-                    expires_at REAL NOT NULL,
-                    download_token_expires_at REAL
+                    attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 3,
+                    lease_owner TEXT, lease_expires_at REAL, heartbeat_at REAL,
+                    file_path TEXT, file_name TEXT, content_type TEXT, file_size_bytes INTEGER,
+                    error_code TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
+                    expires_at REAL NOT NULL, download_token_expires_at REAL
                 );
                 CREATE INDEX IF NOT EXISTS idx_download_jobs_queue
                     ON download_jobs(status, lease_expires_at, created_at);
-                CREATE INDEX IF NOT EXISTS idx_download_jobs_expiry
-                    ON download_jobs(expires_at);
+                CREATE INDEX IF NOT EXISTS idx_download_jobs_expiry ON download_jobs(expires_at);
             """)
 
     def _encrypt(self, value: str) -> bytes:
@@ -113,19 +102,18 @@ class JobStore:
         except (InvalidToken, UnicodeDecodeError) as exc:
             raise JobConfigurationError("Stored job payload cannot be decrypted.") from exc
 
-    def create(
-        self, owner_hash: str, platform: str, format_id: str, canonical_url: str,
-        *, ttl_seconds: int = 3600, max_attempts: int = 3, now: float,
-    ) -> str:
+    def create(self, owner_hash: str, platform: str, format_id: str, canonical_url: str,
+               quota_reservation_id: str, *, ttl_seconds: int = 3600,
+               max_attempts: int = 3, now: float) -> str:
         job_id = str(uuid.uuid4())
         with closing(self._connect()) as db:
             db.execute(
                 """INSERT INTO download_jobs
-                (id, owner_hash, platform, format_id, encrypted_url, status,
-                 max_attempts, created_at, updated_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)""",
+                (id, owner_hash, platform, format_id, encrypted_url, quota_reservation_id,
+                 status, max_attempts, created_at, updated_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)""",
                 (job_id, owner_hash, platform, format_id, self._encrypt(canonical_url),
-                 max_attempts, now, now, now + ttl_seconds),
+                 quota_reservation_id, max_attempts, now, now, now + ttl_seconds),
             )
         return job_id
 
@@ -138,33 +126,30 @@ class JobStore:
             attempts=row["attempts"], file_name=row["file_name"],
             file_size_bytes=row["file_size_bytes"], content_type=row["content_type"],
             error_code=row["error_code"],
+            download_token_expires_at=row["download_token_expires_at"],
         )
 
     def get_owned(self, job_id: str, owner_hash: str) -> DownloadJob | None:
         with closing(self._connect()) as db:
-            row = db.execute(
-                "SELECT * FROM download_jobs WHERE id=? AND owner_hash=?",
-                (job_id, owner_hash),
-            ).fetchone()
+            row = db.execute("SELECT * FROM download_jobs WHERE id=? AND owner_hash=?",
+                             (job_id, owner_hash)).fetchone()
         return self._to_job(row) if row else None
 
     def claim_next(self, worker_id: str, *, now: float, lease_seconds: int = 90) -> ClaimedJob | None:
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                """SELECT * FROM download_jobs
-                WHERE expires_at > ? AND attempts < max_attempts
-                  AND (status='queued' OR (status='processing' AND lease_expires_at <= ?))
-                ORDER BY created_at LIMIT 1""",
-                (now, now),
+                """SELECT * FROM download_jobs WHERE expires_at > ? AND attempts < max_attempts
+                AND (status='queued' OR (status='processing' AND lease_expires_at <= ?))
+                ORDER BY created_at LIMIT 1""", (now, now)
             ).fetchone()
             if row is None:
                 db.commit()
                 return None
             cursor = db.execute(
                 """UPDATE download_jobs SET status='processing', attempts=attempts+1,
-                   lease_owner=?, lease_expires_at=?, heartbeat_at=?, updated_at=?
-                   WHERE id=? AND (status='queued' OR lease_expires_at <= ?)""",
+                lease_owner=?, lease_expires_at=?, heartbeat_at=?, updated_at=?
+                WHERE id=? AND (status='queued' OR lease_expires_at <= ?)""",
                 (worker_id, now + lease_seconds, now, now, row["id"], now),
             )
             if cursor.rowcount != 1:
@@ -173,8 +158,9 @@ class JobStore:
             db.commit()
             return ClaimedJob(
                 id=row["id"], platform=row["platform"], format_id=row["format_id"],
-                canonical_url=self._decrypt(row["encrypted_url"]),
-                lease_owner=worker_id, attempts=int(row["attempts"]) + 1,
+                canonical_url=self._decrypt(row["encrypted_url"]), lease_owner=worker_id,
+                attempts=int(row["attempts"]) + 1,
+                quota_reservation_id=row["quota_reservation_id"],
             )
 
     def heartbeat(self, job_id: str, worker_id: str, *, now: float, lease_seconds: int = 90) -> bool:
@@ -186,16 +172,14 @@ class JobStore:
             )
             return cursor.rowcount == 1
 
-    def complete(
-        self, job_id: str, worker_id: str, *, file_path: str, file_name: str,
-        content_type: str, file_size_bytes: int, now: float,
-        token_ttl_seconds: int = 300,
-    ) -> bool:
+    def complete(self, job_id: str, worker_id: str, *, file_path: str, file_name: str,
+                 content_type: str, file_size_bytes: int, now: float,
+                 token_ttl_seconds: int = 3600) -> bool:
         with closing(self._connect()) as db:
             cursor = db.execute(
                 """UPDATE download_jobs SET status='completed', file_path=?, file_name=?,
-                   content_type=?, file_size_bytes=?, lease_owner=NULL, lease_expires_at=NULL,
-                   download_token_expires_at=?, updated_at=?
+                content_type=?, file_size_bytes=?, lease_owner=NULL, lease_expires_at=NULL,
+                download_token_expires_at=?, updated_at=?
                 WHERE id=? AND status='processing' AND lease_owner=? AND lease_expires_at > ?""",
                 (file_path, file_name, content_type, file_size_bytes, now + token_ttl_seconds,
                  now, job_id, worker_id, now),
@@ -206,19 +190,23 @@ class JobStore:
         with closing(self._connect()) as db:
             cursor = db.execute(
                 """UPDATE download_jobs SET
-                   status=CASE WHEN attempts < max_attempts AND expires_at > ? THEN 'queued' ELSE 'failed' END,
-                   error_code=?, lease_owner=NULL, lease_expires_at=NULL, updated_at=?
+                status=CASE WHEN attempts < max_attempts AND expires_at > ? THEN 'queued' ELSE 'failed' END,
+                error_code=?, lease_owner=NULL, lease_expires_at=NULL, updated_at=?
                 WHERE id=? AND status='processing' AND lease_owner=?""",
                 (now, error_code[:64], now, job_id, worker_id),
             )
             return cursor.rowcount == 1
 
+    def get_status(self, job_id: str) -> str | None:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT status FROM download_jobs WHERE id=?", (job_id,)).fetchone()
+        return row["status"] if row else None
+
     def get_completed_file(self, job_id: str, *, now: float) -> tuple[str, str, str, int] | None:
         with closing(self._connect()) as db:
             row = db.execute(
-                """SELECT file_path, file_name, content_type, file_size_bytes
-                FROM download_jobs WHERE id=? AND status='completed'
-                  AND expires_at > ? AND download_token_expires_at > ?""",
+                """SELECT file_path, file_name, content_type, file_size_bytes FROM download_jobs
+                WHERE id=? AND status='completed' AND expires_at > ? AND download_token_expires_at > ?""",
                 (job_id, now, now),
             ).fetchone()
         if not row:
@@ -234,9 +222,8 @@ class JobStore:
             ).fetchall()
             db.execute(
                 """UPDATE download_jobs SET status='expired', encrypted_url=X'',
-                   file_path=NULL, lease_owner=NULL, lease_expires_at=NULL, updated_at=?
-                WHERE expires_at <= ?""",
-                (now, now),
+                file_path=NULL, lease_owner=NULL, lease_expires_at=NULL, updated_at=?
+                WHERE expires_at <= ?""", (now, now)
             )
             db.commit()
         return [row["file_path"] for row in rows if row["file_path"]]
