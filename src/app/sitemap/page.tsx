@@ -4,7 +4,7 @@ import { LegalPage } from "@/components/legal-page";
 
 export const metadata: Metadata = {
   title: "Sitemap",
-  description: "Browse Awrlod's video downloader, FAQ, product information, support, privacy policy, and terms.",
+  description: "Browse Awrlod's video downloader, platform pages, practical video guides, FAQ, support, and legal information.",
   alternates: { canonical: "/sitemap" },
 };
 
