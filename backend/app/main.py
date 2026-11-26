@@ -23,6 +23,7 @@ from app.jobs import JobConfigurationError, JobStore
 from app.download_tokens import DownloadTokenError, issue_download_token, verify_download_token
 from app.quotas import QuotaConfigurationError, QuotaService
 from app.adapters.registry import adapter_registry
+from app.adapters.ytdlp import register_enabled_ytdlp_adapters
 from app.security import ApiHardeningMiddleware
 from app.schemas import (
     DownloadJobResponse,
@@ -36,6 +37,7 @@ from app.schemas import (
 from app.url_validation import InvalidVideoURL, validate_video_url
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+register_enabled_ytdlp_adapters()
 
 app = FastAPI(
     title="Awrlod API",
