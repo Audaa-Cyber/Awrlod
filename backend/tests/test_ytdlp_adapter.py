@@ -188,3 +188,13 @@ def test_platform_registration_requires_explicit_allowlist(monkeypatch):
     monkeypatch.setenv("AWRLOD_YTDLP_ENABLED_PLATFORMS", "unknown")
     with pytest.raises(ValueError, match="Unknown yt-dlp platform IDs"):
         register_enabled_ytdlp_adapters()
+
+    monkeypatch.setenv("AWRLOD_YTDLP_ENABLED_PLATFORMS", "youtube")
+    monkeypatch.delenv("AWRLOD_YOUTUBE_WRITTEN_APPROVAL", raising=False)
+    with pytest.warns(RuntimeWarning, match="YouTube yt-dlp integration remains disabled"):
+        assert register_enabled_ytdlp_adapters() == ()
+    assert registry.is_available("youtube") is False
+
+    monkeypatch.setenv("AWRLOD_YOUTUBE_WRITTEN_APPROVAL", "true")
+    assert register_enabled_ytdlp_adapters() == ("youtube",)
+    assert registry.is_available("youtube") is True
