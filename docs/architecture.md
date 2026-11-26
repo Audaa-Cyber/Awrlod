@@ -48,7 +48,7 @@ Use a modular application with independently scalable background workers. Keep m
 - `GET /api/v1/jobs/{job_id}`
 - `GET /api/v1/downloads/{signed_token}`
 
-The Next.js client uses `/api/downloads`, `/api/bulk-downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}` as same-origin proxies. The download proxy forwards the HttpOnly browser session token; the delivery proxy streams the file only after validating the signed token shape.
+The Next.js client uses `/api/downloads`, `/api/bulk-downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}` as same-origin proxies. The download proxy forwards the HttpOnly browser session token; the delivery proxy streams the file through the same origin after validating the signed token shape. This avoids sending the browser to an internal backend address.
 
 A download request revalidates the URL, verifies the selected format against the adapter's current format list, reserves quota, encrypts the canonical URL into the job record, and returns a job ID. The browser session token is never stored directly; ownership is an HMAC digest. The UI automatically starts the download when the job completes and displays only provider-reported progress, with no fabricated percentage or timer.
 
@@ -73,3 +73,8 @@ A concrete adapter implements metadata and format discovery. The yt-dlp adapter 
 ## 7. Scaling and hosting gate
 
 The current SQLite job/quota stores and local media directory are single-node only. Horizontal deployment requires a shared transactional database for atomic leases and quotas, shared private object storage, distributed worker coordination, and lifecycle policies. Verify outbound networking, FFmpeg support, CPU/RAM, bandwidth, worker runtime limits, and persistent storage before selecting production hosting.
+
+
+## 8. Deployment
+
+A rootless single-node Docker Compose deployment is provided. It is intended for one Linux VM only; SQLite and local media are shared by one API and one worker. See [the deployment guide](deployment.md) for reverse-proxy, egress, storage, and launch requirements. Do not scale this Compose stack horizontally.
