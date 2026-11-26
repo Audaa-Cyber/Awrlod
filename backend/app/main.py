@@ -231,6 +231,8 @@ async def search_video(request: InspectRequest, http_request: Request, response:
                 "thumbnail_url": metadata.thumbnail_url,
                 "duration_seconds": metadata.duration_seconds,
                 "creator_name": metadata.creator_name,
+                "thumbnail_width": metadata.thumbnail_width,
+                "thumbnail_height": metadata.thumbnail_height,
             },
             formats=[
                 {
