@@ -291,7 +291,7 @@ export default function Home() {
             <p className="hero-description">Paste a link or add up to eight videos. Choose the available quality for each one.</p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
-            <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single video</button><button type="button" className={bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk · up to 8</button></div>
+            <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single video</button><button type="button" className={bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk</button></div>
             {!bulkMode && <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
               <Link2 className="url-leading-icon" size={19} aria-hidden="true" />
               <label className="sr-only" htmlFor="video-url">Video link</label>
