@@ -393,12 +393,17 @@ export default function Home() {
                     {searchData.formats.length === 0 && <span>No formats are currently available from this source.</span>}
                   </div>
                   <button className="download-action-button" type="button" onClick={() => void startDownload()} disabled={!selectedFormatId || (!!downloadJob && downloadJob.status !== "failed" && downloadJob.status !== "expired")}>Download selected format <Download size={15} /></button>
-                  {downloadJob && <div className="download-job-status" role="status" aria-live="polite">
-                    {downloadJob.status === "queued" && "Processing"}
-                    {downloadJob.status === "processing" && "Processing" + (typeof downloadJob.progress_percent === "number" && downloadJob.progress_percent > 0 ? " · " + downloadJob.progress_percent + "%" : "")}
-                    {downloadJob.status === "completed" && "Your download is starting."}
-                    {downloadJob.status === "failed" && "The download could not be completed. " + (downloadJob.error_code || "")}
-                    {downloadJob.status === "expired" && "This download job has expired. Search again to create a new one."}
+                  {downloadJob && <div className="download-job-status-wrap" role="status" aria-live="polite">
+                    <div className="download-job-status">
+                      {downloadJob.status === "queued" && "Waiting for a download worker…"}
+                      {downloadJob.status === "processing" && (typeof downloadJob.progress_percent === "number" && downloadJob.progress_percent > 0 ? "Downloading · " + downloadJob.progress_percent + "%" : "Connecting to source and preparing download…")}
+                      {downloadJob.status === "completed" && "Your download is starting."}
+                      {downloadJob.status === "failed" && "The download could not be completed. " + (downloadJob.error_code || "")}
+                      {downloadJob.status === "expired" && "This download job has expired. Search again to create a new one."}
+                    </div>
+                    {(downloadJob.status === "queued" || downloadJob.status === "processing") && <div className={"download-progress-track " + (!(downloadJob.progress_percent > 0) ? "is-indeterminate" : "")} role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={downloadJob.progress_percent || 0}>
+                      <span style={{ width: (downloadJob.progress_percent || 0) + "%" }} />
+                    </div>}
                   </div>}
                   {downloadError && <span className="search-result-note">{downloadError}</span>}
                 </div>
