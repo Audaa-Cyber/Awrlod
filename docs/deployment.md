@@ -64,7 +64,7 @@ Run the worker with CPU, memory, process-count, and disk limits. The Compose fil
 
 - Monitor free disk space on the Docker volume. Single downloads are capped at 1 GiB by default; a batch ZIP is capped at 2 GiB.
 - Temporary media and SQLite databases are stored in the private `awrlod-data` volume.
-- Expired files and abandoned batch staging directories are removed by the worker cleanup loop.
+- Delivered media is deleted after the response stream finishes. Expired files and abandoned batch staging directories are removed by the worker cleanup loop.
 - Back up the volume only while accounting for SQLite WAL files. Encrypt backups because they contain job metadata and temporary user content.
 - Back up the four secrets separately and securely. A database backup without the Fernet key cannot recover encrypted queued job payloads.
 - Never serve `/data` as a static directory.
