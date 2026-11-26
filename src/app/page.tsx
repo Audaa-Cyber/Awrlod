@@ -102,6 +102,7 @@ export default function Home() {
   const light = theme === "light";
   const detectedPlatform = platforms.find((item) => item.id === detected);
   const selectedPlatform = platforms.find((item) => item.id === platform)!;
+  const bulkJobActive = !!downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing");
 
   function resetResult() {
     setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null);
@@ -326,18 +327,18 @@ export default function Home() {
             </form>}
             {bulkMode && <div className="bulk-tool">
               <label htmlFor="bulk-video-links">Video links <span>One link per line · maximum 8</span></label>
-              <textarea id="bulk-video-links" value={bulkInput} onChange={(event) => setBulkInput(event.target.value)} placeholder="Paste video links here, one per line..." rows={5} />
-              <button className="search-button bulk-search-button" type="button" onClick={() => void searchBulkLinks()} disabled={bulkSearching}>{bulkSearching ? "Checking videos…" : "Find videos"}<Search size={17} /></button>
+              <textarea id="bulk-video-links" value={bulkInput} disabled={bulkJobActive} onChange={(event) => setBulkInput(event.target.value)} placeholder="Paste video links here, one per line..." rows={5} />
+              <button className="search-button bulk-search-button" type="button" onClick={() => void searchBulkLinks()} disabled={bulkSearching || bulkJobActive}>{bulkSearching ? "Checking videos…" : "Find videos"}<Search size={17} /></button>
               {bulkError && <p className="bulk-error" role="alert">{bulkError}</p>}
               {bulkItems.length > 0 && <div className="bulk-item-list">
                 {bulkItems.map((item, index) => <article className="bulk-item-card" key={item.key}>
                   {item.metadata.thumbnail_url && <img src={item.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />}
                   <div className="bulk-item-details">
-                    <div className="bulk-item-heading"><strong>{item.metadata.title}</strong><button type="button" onClick={() => setBulkItems((current) => current.filter((entry) => entry.key !== item.key))}>Remove</button></div>
+                    <div className="bulk-item-heading"><strong>{item.metadata.title}</strong><button type="button" onClick={() => setBulkItems((current) => current.filter((entry) => entry.key !== item.key))} disabled={bulkJobActive}>Remove</button></div>
                     <span>{platforms.find((entry) => entry.id === item.metadata.platform)?.name || item.metadata.platform} · {formatDuration(item.metadata.duration_seconds)}</span>
                     {downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing") && <small className="bulk-item-progress">Processing{(downloadJob.progress_items?.[index] || 0) > 0 ? " · " + downloadJob.progress_items?.[index] + "%" : ""}</small>}
                     <label htmlFor={"bulk-format-" + index}>Download quality</label>
-                    <select id={"bulk-format-" + index} value={item.selectedFormatId || ""} onChange={(event) => setBulkItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, selectedFormatId: event.target.value } : entry))}>
+                    <select id={"bulk-format-" + index} value={item.selectedFormatId || ""} disabled={bulkJobActive} onChange={(event) => setBulkItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, selectedFormatId: event.target.value } : entry))}>
                       {item.formats.map((format) => <option key={format.format_id} value={format.format_id}>{format.has_video && format.height ? format.height + "p" : "Audio"} · {format.container.toUpperCase()} · {format.has_audio ? "Audio included" : "Video only"} · {formatFileSize(format.file_size_bytes)}</option>)}
                     </select>
                   </div>
