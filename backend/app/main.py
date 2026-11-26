@@ -87,10 +87,10 @@ def resolve_client_ip(request: Request) -> str:
     if str(peer_ip) not in trusted_proxies:
         return str(peer_ip)
 
-    forwarded = request.headers.get("x-forwarded-for", "")
-    first_hop = forwarded.split(",", 1)[0].strip()
+    # The trusted ingress must overwrite X-Real-IP; never trust a client-supplied value.
+    forwarded = request.headers.get("x-real-ip", "").strip()
     try:
-        return str(ipaddress.ip_address(first_hop))
+        return str(ipaddress.ip_address(forwarded))
     except ValueError:
         return str(peer_ip)
 
