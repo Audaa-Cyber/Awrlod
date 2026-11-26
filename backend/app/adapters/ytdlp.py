@@ -325,7 +325,7 @@ class YtDlpAdapter(PlatformAdapter):
                     line = await process.stderr.readline()
                     if not line:
                         return
-                    match = re.search(rb"AW_PROGRESS:([0-9]+(?:\\.[0-9]+)?)", line)
+                    match = re.search(rb"AW_PROGRESS:([0-9]+(?:\.[0-9]+)?)", line)
                     if match and progress_callback is not None:
                         percent = max(0, min(99, int(float(match.group(1)))))
                         await progress_callback(percent)
