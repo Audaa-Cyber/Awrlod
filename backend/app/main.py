@@ -348,14 +348,22 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
     except InvalidVideoURL as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     adapters = [adapter_registry.get(entry["platform"]) for entry in prepared]
+    format_tasks = [
+        asyncio.create_task(adapter.get_formats(entry["url"]))
+        for adapter, entry in zip(adapters, prepared)
+        if adapter is not None
+    ]
     try:
-        discovered = await asyncio.wait_for(
-            asyncio.gather(*(adapter.get_formats(entry["url"]) for adapter, entry in zip(adapters, prepared) if adapter is not None)),
-            timeout=20,
-        )
+        discovered = await asyncio.wait_for(asyncio.gather(*format_tasks), timeout=20)
     except TimeoutError as exc:
+        for task in format_tasks:
+            task.cancel()
+        await asyncio.gather(*format_tasks, return_exceptions=True)
         raise HTTPException(status_code=504, detail="A platform took too long to verify the selected formats.") from exc
     except Exception as exc:
+        for task in format_tasks:
+            task.cancel()
+        await asyncio.gather(*format_tasks, return_exceptions=True)
         raise HTTPException(status_code=502, detail="Could not verify all selected video formats.") from exc
     for entry, formats in zip(prepared, discovered):
         if not any(option.format_id == entry["format_id"] for option in formats):
