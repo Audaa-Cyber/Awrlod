@@ -24,7 +24,7 @@ python -m pip install -r backend/requirements.txt
 Copy-Item backend/.env.example backend/.env
 ```
 
-Edit `backend/.env` and replace the placeholder values with real secrets. Set `AWRLOD_YTDLP_ENABLED_PLATFORMS` to a comma-separated list of platforms for which your deployment has explicit permission to retrieve and download media. Supported IDs are `youtube`, `tiktok`, `instagram`, `facebook`, and `x`. Leave it empty by default. The adapter does not import browser cookies, accept account credentials, rotate proxies, spoof locations, or bypass DRM, authentication, paywalls, or anti-bot controls. A public URL alone does not establish download permission.
+Edit `backend/.env` and replace the placeholder values with real secrets. Set `AWRLOD_YTDLP_ENABLED_PLATFORMS` to a comma-separated list of platforms for which your deployment has explicit permission to retrieve and download media. Supported IDs are `youtube`, `tiktok`, `instagram`, `facebook`, and `x`. Leave it empty by default. YouTube is additionally blocked unless `AWRLOD_YOUTUBE_WRITTEN_APPROVAL=true`; set that only after obtaining prior written approval for this download service. YouTube's published developer policies prohibit downloading audiovisual content through API clients without prior written approval. See [YouTube Developer Policies](https://developers.google.com/youtube/terms/developer-policies). The adapter does not import browser cookies, accept account credentials, rotate proxies, spoof locations, or bypass DRM, authentication, paywalls, or anti-bot controls. A public URL alone does not establish download permission.
 
 Set `AWRLOD_FFMPEG_BINARY` only if FFmpeg is not on `PATH`; otherwise leave it empty. Generate three separate HMAC secrets with:
 
