@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     const payload = await upstream.json().catch(() => ({ success: false }));
     const response = NextResponse.json(payload, { status: upstream.status, headers: { "Cache-Control": "no-store" } });
     const setCookie = upstream.headers.get("set-cookie");
-    if (setCookie) response.headers.set("Set-Cookie", process.env.NODE_ENV === "production" && !/;\\s*Secure/i.test(setCookie) ? setCookie + "; Secure" : setCookie);
+    if (setCookie) response.headers.set("Set-Cookie", process.env.NODE_ENV === "production" && !/;\s*Secure/i.test(setCookie) ? setCookie + "; Secure" : setCookie);
     return response;
   } catch {
     return NextResponse.json({ detail: "The admin service is temporarily unavailable." }, { status: 503 });
