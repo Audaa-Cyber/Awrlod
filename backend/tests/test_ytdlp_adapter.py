@@ -134,18 +134,22 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
     captured = {}
 
     class FakeProcess:
-        returncode = 0
-
-        async def communicate(self):
+        returncode = None
+        def __init__(self):
+            self.stderr = asyncio.StreamReader()
+            self.stderr.feed_data(b"AW_PROGRESS:45.0\\n")
+            self.stderr.feed_eof()
+        async def wait(self):
             output_index = captured["command"].index("--output") + 1
             template = captured["command"][output_index]
             output = Path(template.replace("%(id)s", "sample123").replace("%(ext)s", "mkv"))
             output.write_bytes(b"authorized-video-data")
+            self.returncode = 0
+            return 0
+        async def communicate(self):
             return b"", b""
-
         def kill(self):
             self.returncode = -9
-
     async def fake_exec(*command, **kwargs):
         captured["command"] = list(command)
         return FakeProcess()
