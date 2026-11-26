@@ -147,8 +147,9 @@ def cleanup_expired_files(store: JobStore, quota_service: QuotaService) -> int:
     removed = 0
     for raw_path, reservation_id in expired:
         if raw_path:
-            path = Path(raw_path).resolve()
-            if path.parent == root and path.is_file() and not path.is_symlink():
+            unresolved = Path(raw_path)
+            path = unresolved.resolve()
+            if not unresolved.is_symlink() and path.parent == root and path.is_file():
                 path.unlink(missing_ok=True)
                 removed += 1
         try:
