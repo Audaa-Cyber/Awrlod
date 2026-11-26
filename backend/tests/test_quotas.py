@@ -89,3 +89,46 @@ def test_raw_ip_and_video_id_are_not_stored(tmp_path):
     raw = (tmp_path / "quotas.sqlite3").read_bytes()
     assert b"203.0.113.10" not in raw
     assert b"secret-provider-video-id" not in raw
+
+
+def test_ip_aggregate_search_ceiling_cannot_be_bypassed_with_new_tokens(tmp_path):
+    service = make_service(tmp_path)
+    allowed = 0
+    for token_index in range(5):
+        token = f"browser-token-{token_index:04d}"
+        for _ in range(20):
+            allowed += service.consume_search("203.0.113.55", token).allowed
+    blocked = service.consume_search("203.0.113.55", "browser-token-9999")
+    assert allowed == 100
+    assert blocked.allowed is False
+
+
+def test_ip_unique_download_ceiling_applies_across_browser_tokens(tmp_path):
+    service = make_service(tmp_path)
+    reservations = []
+    for token_index in range(5):
+        token = f"browser-token-{token_index:04d}"
+        for video_index in range(10):
+            result = service.reserve_download(
+                "203.0.113.56",
+                f"provider-video-{token_index}-{video_index}",
+                token,
+            )
+            assert result.status == "reserved"
+            reservations.append(result.reservation_id)
+    blocked = service.reserve_download(
+        "203.0.113.56", "one-more-video", "browser-token-9999"
+    )
+    assert blocked.status == "limit_reached"
+
+
+def test_completed_video_is_deduplicated_across_browser_tokens(tmp_path):
+    service = make_service(tmp_path)
+    first = service.reserve_download(
+        "203.0.113.57", "same-provider-video", "browser-token-0001"
+    )
+    assert service.complete_download(first.reservation_id)
+    second = service.reserve_download(
+        "203.0.113.57", "same-provider-video", "browser-token-0002"
+    )
+    assert second.status == "already_downloaded"
