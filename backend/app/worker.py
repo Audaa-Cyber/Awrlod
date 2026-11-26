@@ -263,7 +263,8 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
                 height = claimed.selected_height
                 resolution = str(height) + "p" if isinstance(height, int) and height > 0 else "unknown"
                 await asyncio.to_thread(_record_metric, "download_success", claimed.platform, resolution)
-                await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "single", elapsed_ms)        else:
+                await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "single", elapsed_ms)
+        else:
             final_path.unlink(missing_ok=True)
             store.fail(claimed.id, worker_id, "lease_lost", now=time.time())
     except Exception as exc:
