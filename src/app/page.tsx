@@ -5,6 +5,7 @@ import { ArrowRight, Check, Clipboard, Download, ExternalLink, Link2, LockKeyhol
 
 type PlatformId = "youtube" | "tiktok" | "instagram" | "facebook" | "x";
 type Theme = "dark" | "light";
+type SearchState = "idle" | "invalid" | "checking" | "unavailable" | "error";
 
 const platforms: { id: PlatformId; name: string; hosts: string[]; mark: string }[] = [
   { id: "youtube", name: "YouTube", hosts: ["youtube.com", "youtu.be"], mark: "▶" },
@@ -14,18 +15,6 @@ const platforms: { id: PlatformId; name: string; hosts: string[]; mark: string }
   { id: "x", name: "X", hosts: ["x.com", "twitter.com"], mark: "𝕏" },
 ];
 
-function detectPlatform(value: string): PlatformId | null {
-  try {
-    const parsed = new URL(/^https?:\/\//i.test(value) ? value : "https://" + value);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    const host = parsed.hostname.toLowerCase();
-    const match = platforms.find((item) => item.hosts.some((domain) => host === domain || host.endsWith("." + domain)));
-    return match ? match.id : null;
-  } catch {
-    return null;
-  }
-}
-
 function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>;
 }
@@ -33,23 +22,74 @@ function BrandMark() {
 export default function Home() {
   const [theme, setTheme] = useState<Theme>("dark");
   const [url, setUrl] = useState("");
-  const [result, setResult] = useState<"idle" | "invalid" | "unavailable">("idle");
+  const [result, setResult] = useState<SearchState>("idle");
   const [selected, setSelected] = useState<PlatformId | null>(null);
+  const [apiMessage, setApiMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const light = theme === "light";
   const selectedName = platforms.find((item) => item.id === selected)?.name;
 
-  function searchLink() {
+  async function searchLink() {
     const value = url.trim();
-    const platform = value ? detectPlatform(value) : null;
-    setSelected(platform);
-    setResult(platform ? "unavailable" : "invalid");
+    if (!value) {
+      setResult("invalid");
+      setSelected(null);
+      setApiMessage("");
+      return;
+    }
+
+    setResult("checking");
+    setSelected(null);
+    setApiMessage("");
+
+    try {
+      const response = await fetch("/api/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: value }),
+      });
+      const payload = await response.json() as {
+        platform?: PlatformId;
+        platform_name?: string;
+        integration_status?: string;
+        message?: string;
+        detail?: string;
+      };
+
+      if (!response.ok) {
+        if (response.status === 422) {
+          setResult("invalid");
+          setApiMessage(payload.detail || "That link is invalid or unsupported.");
+        } else {
+          setResult("error");
+          setApiMessage(payload.detail || "The request could not be completed. Try again.");
+        }
+        return;
+      }
+
+      if (payload.platform && platforms.some((item) => item.id === payload.platform)) {
+        setSelected(payload.platform);
+        setApiMessage(payload.message || "This platform is recognized, but its integration is not available yet.");
+        setResult("unavailable");
+      } else {
+        setResult("error");
+        setApiMessage("The API returned an unexpected response.");
+      }
+    } catch {
+      setResult("error");
+      setApiMessage("Awrlod’s API could not be reached. Make sure the backend is running, then try again.");
+    }
   }
 
   async function pasteLink() {
     try {
       const value = await navigator.clipboard.readText();
-      if (value) { setUrl(value.trim()); setResult("idle"); setSelected(null); }
+      if (value) {
+        setUrl(value.trim());
+        setResult("idle");
+        setSelected(null);
+        setApiMessage("");
+      }
     } catch { /* Clipboard permission may be unavailable. */ }
   }
 
@@ -91,19 +131,26 @@ export default function Home() {
               spellCheck={false}
               placeholder="https://www.youtube.com/watch?v=..."
               value={url}
-              onChange={(event) => { setUrl(event.target.value); setResult("idle"); setSelected(null); }}
-              onKeyDown={(event) => { if (event.key === "Enter") searchLink(); }}
+              onChange={(event) => { setUrl(event.target.value); setResult("idle"); setSelected(null); setApiMessage(""); }}
+              onKeyDown={(event) => { if (event.key === "Enter") void searchLink(); }}
+              aria-invalid={result === "invalid"}
+              aria-describedby="search-feedback"
             />
-            {url ? <button className="clear-input" type="button" onClick={() => { setUrl(""); setResult("idle"); setSelected(null); }} aria-label="Clear URL"><X size={15} /></button> : <button className="paste-button" type="button" onClick={pasteLink}><Clipboard size={14} /> Paste</button>}
-            <button className="search-button" type="button" onClick={searchLink}>Search <ArrowRight size={16} /></button>
+            {url ? <button className="clear-input" type="button" onClick={() => { setUrl(""); setResult("idle"); setSelected(null); setApiMessage(""); }} aria-label="Clear URL"><X size={15} /></button> : <button className="paste-button" type="button" onClick={pasteLink}><Clipboard size={14} /> Paste</button>}
+            <button className="search-button" type="button" onClick={() => void searchLink()} disabled={result === "checking"}>
+              {result === "checking" ? "Checking..." : "Search"} {result === "checking" ? <Search size={15} /> : <ArrowRight size={16} />}
+            </button>
           </div>
-          {result === "invalid"
-            ? <p className="form-message error-message">That link doesn’t look right. Check the URL and try again.</p>
-            : <p className="form-message">Only download content you own or have permission to use.</p>}
+          <p className={"form-message " + (result === "invalid" || result === "error" ? "error-message" : "")} id="search-feedback" role="status" aria-live="polite">
+            {result === "invalid" ? (apiMessage || "That link doesn’t look right. Check the URL and try again.")
+              : result === "error" ? apiMessage
+              : result === "checking" ? "Checking the link with Awrlod’s API..."
+              : "Only download content you own or have permission to use."}
+          </p>
           {result === "unavailable" && selectedName && (
             <div className="availability-panel" role="status" aria-live="polite">
               <div className="availability-icon"><Search size={17} /></div>
-              <div><strong>{selectedName} link recognized</strong><p>This source is recognized, but its download integration isn’t enabled yet. Awrlod won’t attempt an unsupported workaround.</p></div>
+              <div><strong>{selectedName} link recognized</strong><p>{apiMessage}</p></div>
             </div>
           )}
         </div>
@@ -112,7 +159,7 @@ export default function Home() {
           <span className="platform-caption">BUILT AROUND YOUR LINKS</span>
           <div className="platform-list">
             {platforms.map((platform) => (
-              <button key={platform.id} type="button" className={"platform-chip " + (selected === platform.id ? "platform-active" : "")} onClick={() => { setUrl("https://" + platform.hosts[0] + "/"); setResult("idle"); setSelected(null); document.getElementById("video-url")?.focus(); }}>
+              <button key={platform.id} type="button" className={"platform-chip " + (selected === platform.id ? "platform-active" : "")} onClick={() => { setUrl("https://" + platform.hosts[0] + "/"); setResult("idle"); setSelected(null); setApiMessage(""); document.getElementById("video-url")?.focus(); }}>
                 <span className={"platform-mark mark-" + platform.id}>{platform.mark}</span>{platform.name}
               </button>
             ))}
