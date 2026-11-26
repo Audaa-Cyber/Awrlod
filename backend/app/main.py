@@ -56,7 +56,7 @@ _allowed_origins = [
     for origin in os.getenv("AWRLOD_CORS_ORIGINS", _default_origins).split(",")
     if origin.strip()
 ]
-app.add_middleware(ApiHardeningMiddleware, max_body_bytes=16_384)
+app.add_middleware(ApiHardeningMiddleware, max_body_bytes=32_768)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
