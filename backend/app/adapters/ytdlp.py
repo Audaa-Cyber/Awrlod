@@ -277,7 +277,6 @@ class YtDlpAdapter(PlatformAdapter):
             "--ignore-config",
             "--no-playlist",
             "--no-warnings",
-            "--quiet",
             "--progress",
             "--newline",
             "--progress-template", "download:AW_PROGRESS:%(progress._percent)s",
