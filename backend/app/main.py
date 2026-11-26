@@ -335,7 +335,7 @@ async def get_download_job(job_id: str, http_request: Request) -> DownloadJobRes
         raise HTTPException(status_code=404, detail="Download job not found.")
     download_url = None
     if job.status == "completed" and job.download_token_expires_at:
-        expiry = min(int(job.download_token_expires_at), int(time.time()) + 300)
+        expiry = min(int(job.download_token_expires_at), int(job.expires_at), int(time.time()) + 300)
         try:
             token = issue_download_token(job.id, expiry)
             download_url = f"/api/v1/downloads/{token}"
