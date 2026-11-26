@@ -21,7 +21,7 @@ Use a modular application with independently scalable background workers. Keep m
 
 | Component | Responsibility | Status |
 |---|---|---|
-| Frontend | URL input, preview, format selection, user-facing states | Implemented UI; job flow not wired into page |
+| Frontend | URL input, preview, format selection, job creation, status polling, signed download link | Implemented; provider adapters remain unavailable |
 | API | Validation, platform recognition, adapter-backed metadata and job endpoints | Implemented; no provider adapter enabled |
 | URL validator | HTTPS and explicit platform host checks | Implemented; network-free |
 | API hardening | 16 KiB streamed request limit and defensive headers | Implemented |
@@ -33,7 +33,7 @@ Use a modular application with independently scalable background workers. Keep m
 | Signed delivery | HMAC token verification and private FileResponse delivery | Implemented |
 | Cleanup | Expired job/file cleanup and abandoned quota release | Implemented in worker loop |
 | Provider clients | Documented API/OAuth communication | Not implemented |
-| Frontend job experience | Create job, poll status, initiate signed delivery | Not implemented |
+| Frontend job experience | Create job, poll status, initiate signed delivery | Implemented through Next.js API proxies |
 
 ## 4. API and job lifecycle
 
@@ -44,6 +44,8 @@ Use a modular application with independently scalable background workers. Keep m
 - `POST /api/v1/downloads`
 - `GET /api/v1/jobs/{job_id}`
 - `GET /api/v1/downloads/{signed_token}`
+
+The Next.js client uses `/api/downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}` as same-origin proxies. The download proxy forwards the HttpOnly browser session token; the delivery proxy redirects only after validating the signed token shape.
 
 A download request revalidates the URL, verifies the selected format against the adapter's current format list, reserves quota, encrypts the canonical URL into the job record, and returns a job ID. The browser session token is never stored directly; ownership is an HMAC digest.
 
