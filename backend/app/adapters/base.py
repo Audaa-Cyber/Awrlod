@@ -16,6 +16,8 @@ class VideoMetadata:
     thumbnail_url: str | None
     duration_seconds: int | None
     creator_name: str | None = None
+    thumbnail_width: int | None = None
+    thumbnail_height: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
