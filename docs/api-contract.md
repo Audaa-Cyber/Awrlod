@@ -27,7 +27,7 @@ Request:
 {"url":"https://provider.example/video","format_id":"provider-format-id"}
 ```
 
-The Next.js server proxy must forward the HttpOnly browser session cookie as `X-Awrlod-Client-Token`. The token is not accepted from browser-controlled JSON. Successful response is HTTP 202:
+The implemented Next.js `/api/downloads` proxy forwards the HttpOnly browser session cookie as `X-Awrlod-Client-Token`. The token is not accepted from browser-controlled JSON. Successful response is HTTP 202:
 
 ```json
 {
@@ -43,7 +43,7 @@ Quota responses: 409 for duplicate/in-progress videos, 429 when the daily downlo
 
 ## GET /jobs/{job_id}
 
-Requires the same `X-Awrlod-Client-Token` browser session that created the job. A job belonging to another session is returned as 404.
+Requires the same `X-Awrlod-Client-Token` browser session that created the job. The Next.js `/api/jobs/{jobId}` proxy forwards the HttpOnly cookie and rewrites the signed delivery path to the same-origin `/api/deliver/{token}` route. A job belonging to another session is returned as 404.
 
 States: `queued`, `processing`, `completed`, `failed`, `expired`.
 
