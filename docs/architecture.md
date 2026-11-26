@@ -1,7 +1,7 @@
 # Awrlod — Architecture Design
 
 **Version:** 0.5  
-**Status:** API, quota ledger, durable single-node job lifecycle, worker lease/recovery, signed delivery, and temporary cleanup implemented. Provider adapters remain disabled.
+**Status:** API, quota ledger, durable single-node job lifecycle, worker lease/recovery, signed delivery, and temporary cleanup implemented. The yt-dlp adapter is implemented and remains opt-in per platform.
 
 ## 1. Architectural approach
 
@@ -14,7 +14,7 @@ Use a modular application with independently scalable background workers. Keep m
 - Adapter contracts: asynchronous Python interfaces and explicit registry.
 - Durable job state: SQLite WAL for single-node development; PostgreSQL required for multi-replica production.
 - Worker: independent Python process with atomic leases and bounded media transfer.
-- Media processing: FFmpeg merging/remuxing planned; current worker transfers one playable asset.
+- Media processing: yt-dlp format discovery and downloads; FFmpeg merges separate streams without re-encoding.
 - Media storage: private local temporary directory for single-node development; private object storage with lifecycle expiry required for production.
 
 ## 3. Components
@@ -22,17 +22,19 @@ Use a modular application with independently scalable background workers. Keep m
 | Component | Responsibility | Status |
 |---|---|---|
 | Frontend | URL input, preview, format selection, job creation, status polling, signed download link | Implemented; provider adapters remain unavailable |
-| API | Validation, platform recognition, adapter-backed metadata and job endpoints | Implemented; no provider adapter enabled |
+| API | Validation, platform recognition, adapter-backed metadata and job endpoints | Implemented; configured yt-dlp platforms only |
 | URL validator | HTTPS and explicit platform host checks | Implemented; network-free |
 | API hardening | 16 KiB streamed request limit and defensive headers | Implemented |
 | Adapter contract | Metadata, format, and authorized asset interfaces | Implemented |
+| yt-dlp adapter | Public metadata/formats and bounded downloads for configured extractors | Implemented; opt-in per platform |
+| FFmpeg | Merge separate audio/video streams | Implemented; required for split formats |
 | Adapter registry | Explicit registration of reviewed integrations | Empty by default |
 | Quota service | HMAC-pseudonymized daily search and download reservations | Implemented; single-node SQLite |
 | Job store | Persistent state, encrypted URL payload, owner scope, lease, retry and expiry | Implemented; single-node SQLite |
-| Worker | Lease renewal, recovery, bounded authorized asset transfer | Implemented; requires registered adapter and CDN host allowlist |
+| Worker | Lease renewal, recovery, yt-dlp subprocess, file-size/time limits | Implemented; local single-node only |
 | Signed delivery | HMAC token verification and private FileResponse delivery | Implemented |
 | Cleanup | Expired job/file cleanup and abandoned quota release | Implemented in worker loop |
-| Provider clients | Documented API/OAuth communication | Not implemented |
+| Provider clients | yt-dlp extractor support for enabled public resources | Implemented; no cookies or access-control bypass |
 | Frontend job experience | Create job, poll status, initiate signed delivery | Implemented through Next.js API proxies |
 
 ## 4. API and job lifecycle
@@ -57,13 +59,13 @@ The source URL is encrypted at rest with Fernet. The encryption key must remain 
 
 ## 5. Worker network boundary
 
-The worker accepts only HTTPS media URLs on exact hostnames configured in `AWRLOD_MEDIA_HOSTS`, rejects redirects, checks DNS answers for public IP addresses, limits response size, validates media content type, and uses bounded request timeouts. This is defense in depth, not complete DNS-rebinding protection: production must enforce network-level egress rules that prevent access to private, loopback, link-local, and cloud metadata networks. Provider adapters must return only short-lived, authorized asset URLs on reviewed CDN hosts.
+The legacy provider-asset path accepts only HTTPS URLs on exact configured hosts, rejects redirects, checks DNS answers, and enforces byte/time limits. The yt-dlp path resolves provider CDN URLs itself, so the worker must run behind a production outbound egress policy that blocks private, loopback, link-local, and cloud metadata addresses across redirects and DNS changes. Run workers in a restricted container or isolated host with CPU, memory, process, and filesystem limits.
 
-The worker currently transfers a single playable asset. FFmpeg stream merging/remuxing, sandboxing, CPU/memory limits, and production object storage remain follow-up work.
+yt-dlp runs as a subprocess with user/system configuration disabled, no cookies, no proxy, no playlist mode, bounded retries, a maximum file size, and a hard job timeout. FFmpeg merges separate streams into Matroska without re-encoding; combined formats retain their source container when possible. yt-dlp is not guaranteed to work for every URL or every platform version.
 
 ## 6. Platform adapter boundary
 
-A concrete adapter implements `get_metadata`, `get_formats`, `create_download_asset`, and `close`. The registry starts empty. Do not register an adapter until provider permissions, documented API scope, credentials, and contract tests are reviewed. Technical extractor support does not grant permission to download content.
+A concrete adapter implements metadata and format discovery. The yt-dlp adapter additionally implements `download_to_file` so provider-signed media URLs and required headers stay inside the extractor process. `AWRLOD_YTDLP_ENABLED_PLATFORMS` is an explicit comma-separated allowlist and defaults to empty. Enable only platforms and content for which the deployment has permission. No browser cookies, account credentials, proxy rotation, geo bypass, DRM handling, or anti-bot bypass are provided. Technical extractor support does not grant permission to download content.
 
 ## 7. Scaling and hosting gate
 
