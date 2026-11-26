@@ -24,6 +24,8 @@ from app.adapters.base import DownloadAsset, MediaFormat, PlatformAdapter, Video
 
 _FORMAT_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _TOKEN_RE = re.compile(r"^yd1_[A-Za-z0-9_-]{1,124}$")
+_MP4_VIDEO_CODECS = ("avc1", "avc3", "h264", "hev1", "hvc1", "hevc", "av01", "mpeg4")
+_MP4_AUDIO_CODECS = ("mp4a", "aac", "mp3", "ac3", "ec-3", "alac")
 _EXTRACTOR_ALIASES = {
     "youtube": {"youtube"},
     "tiktok": {"tiktok"},
@@ -39,6 +41,12 @@ def _number(value: Any) -> int | None:
     except (TypeError, ValueError, OverflowError):
         return None
     return result if result > 0 else None
+
+
+def _mp4_compatible(video_codec: Any, audio_codec: Any) -> bool:
+    video = str(video_codec or "").lower()
+    audio = str(audio_codec or "").lower()
+    return video.startswith(_MP4_VIDEO_CODECS) and audio.startswith(_MP4_AUDIO_CODECS)
 
 
 def _ffmpeg_binary() -> str | None:
@@ -209,8 +217,17 @@ class YtDlpAdapter(PlatformAdapter):
             ext = str(video.get("ext") or "mkv").lower()
             if not re.fullmatch(r"[a-z0-9]{1,8}", ext):
                 ext = "mkv"
-            # Split streams are merged into Matroska by the downloader.
-            output_container = "mkv" if audio_id else ext
+            mp4_compatible = _mp4_compatible(video.get("vcodec"), audio_codec)
+            if mp4_compatible and (ext == "mp4" or ffmpeg_available):
+                output_container = "mp4"
+            elif ext == "mkv":
+                output_container = "mkv"
+            elif ffmpeg_available:
+                # Remux incompatible or non-MP4 sources into the MKV fallback.
+                output_container = "mkv"
+            else:
+                # Without FFmpeg, only advertise the source container as-is.
+                output_container = ext
             try:
                 token = _format_token(video_id, audio_id)
             except ValueError:
@@ -232,17 +249,18 @@ class YtDlpAdapter(PlatformAdapter):
             score = float(video.get("tbr") or video.get("vbr") or 0)
             if audio_id:
                 score += float(best_audio.get("abr") or best_audio.get("tbr") or 0)
-            key = (height, ext)
+            key = (height, output_container)
             current = selected.get(key)
             if current is None or score > current[3]:
                 selected[key] = (media_format, video_id, audio_id, score)
 
         result = [item[:3] for item in selected.values()]
+        # Prefer MP4 options across the list; MKV remains available as fallback.
         result.sort(
             key=lambda item: (
+                item[0].container == "mp4",
                 item[0].height or 0,
                 item[0].bitrate_kbps or 0,
-                item[0].container == "mp4",
             ),
             reverse=True,
         )
@@ -315,8 +333,13 @@ class YtDlpAdapter(PlatformAdapter):
         selected = next((item for item in choices if item[0].format_id == format_id), None)
         if selected is None:
             raise ValueError("format_no_longer_available")
-        _media_format, video_id, audio_id = selected
+        media_format, video_id, audio_id = selected
         selector = video_id + (f"+{audio_id}" if audio_id else "")
+        source_video = next(
+            (item for item in info.get("formats", []) if isinstance(item, dict) and item.get("format_id") == video_id),
+            {},
+        )
+        source_ext = str(source_video.get("ext") or "").lower()
 
         ffmpeg_binary = _ffmpeg_binary()
         if audio_id and not ffmpeg_binary:
@@ -342,11 +365,15 @@ class YtDlpAdapter(PlatformAdapter):
             "--extractor-retries", "1",
             "--max-filesize", str(max_bytes),
             "--format", selector,
-            "--merge-output-format", "mkv",
+            "--merge-output-format", media_format.container,
             "--output", output_template,
         ]
         if ffmpeg_binary:
             command.extend(["--ffmpeg-location", ffmpeg_binary])
+        if not audio_id and source_ext != media_format.container:
+            if not ffmpeg_binary:
+                raise ValueError("ffmpeg_unavailable")
+            command.extend(["--remux-video", media_format.container])
         command.append(canonical_url)
 
         environment = os.environ.copy()
