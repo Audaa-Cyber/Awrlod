@@ -479,3 +479,10 @@ def test_bulk_quota_reservations_roll_back_when_later_item_hits_limit(monkeypatc
     ]}, headers={"X-Awrlod-Client-Token": "browser-token-for-bulk-test-0001"})
     assert response.status_code == 429
     assert quota.released == ["reservation-1"]
+
+def test_page_view_endpoint_records_only_an_aggregate_counter(monkeypatch):
+    calls = []
+    monkeypatch.setattr("app.main._record_metric", lambda metric, *args, **kwargs: calls.append(metric))
+    response = client.post("/api/v1/metrics/page-view")
+    assert response.status_code == 204
+    assert calls == ["page_load"]
