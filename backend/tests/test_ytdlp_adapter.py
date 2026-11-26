@@ -165,7 +165,7 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
     assert "--ignore-config" in command
     assert "--no-playlist" in command
     assert size == len(b"authorized-video-data")
-    assert content_type == "video/x-matroska"
+    assert content_type == "video/matroska"
     assert filename == "sample123.mkv"
     assert target.read_bytes() == b"authorized-video-data"
 
