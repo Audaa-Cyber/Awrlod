@@ -117,7 +117,12 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
                 remaining_seconds = int(deadline - time.monotonic())
                 if remaining_seconds <= 0:
                     raise ValueError("bulk_download_timed_out")
-                if not isinstance(item, dict) or set(item) != {"url", "platform", "format_id"}:
+                if (
+                    not isinstance(item, dict)
+                    or set(item) != {"url", "platform", "format_id", "height"}
+                    or type(item["height"]) is not int
+                    or not 0 <= item["height"] <= 16384
+                ):
                     raise ValueError("bulk_job_payload_invalid")
                 adapter = adapter_registry.get(str(item["platform"]))
                 if adapter is None:
