@@ -134,6 +134,7 @@ class MetricsService:
             raise ValueError("invalid_heartbeat_window")
         now = now_epoch if now_epoch is not None else datetime.now(timezone.utc).timestamp()
         with closing(self._connect()) as db:
+            db.execute("DELETE FROM service_heartbeats WHERE last_seen < ?", (now - 172800,))
             row = db.execute(
                 "SELECT COUNT(*) AS active FROM service_heartbeats WHERE last_seen >= ?",
                 (now - max_age_seconds,),
