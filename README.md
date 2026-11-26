@@ -74,4 +74,4 @@ python -m pytest backend/tests -q
 
 ## Project documents
 
-See the docs directory for the project charter, SRS, architecture, risk register, test plan, project plan, and [API contract](docs/api-contract.md).
+See the docs directory for the project charter, SRS, architecture, risk register, test plan, project plan, [API contract](docs/api-contract.md), and [UI design system](docs/ui-design-system.md).
