@@ -363,7 +363,7 @@ class YtDlpAdapter(PlatformAdapter):
             "--no-warnings",
             "--progress",
             "--newline",
-            "--progress-template", "download:AW_PROGRESS:%(info.format_id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s",
+            "--progress-template", "download:AW_PROGRESS:%(info.format_id)s|%(progress._percent)s",
             "--no-cache-dir",
             "--no-overwrites",
             "--no-continue",
@@ -421,19 +421,16 @@ class YtDlpAdapter(PlatformAdapter):
                     stderr_tail.extend(line)
                     if len(stderr_tail) > stderr_limit:
                         del stderr_tail[:-stderr_limit]
-                    match = re.search(rb"AW_PROGRESS:([A-Za-z0-9._-]+)\|([0-9]+)\|([0-9]+)", line)
+                    match = re.search(rb"AW_PROGRESS:([A-Za-z0-9._-]+)\\|([0-9]+(?:\\.[0-9]+)?)", line)
                     if match and progress_callback is not None:
                         stream_id = match.group(1).decode("ascii", errors="ignore")
-                        downloaded = int(match.group(2))
-                        total = int(match.group(3))
-                        if stream_id in expected_streams and total > 0:
-                            stream_progress[stream_id] = (min(downloaded, total), total)
-                            if expected_streams.issubset(stream_progress):
-                                downloaded_total = sum(value[0] for value in stream_progress.values())
-                                bytes_total = sum(value[1] for value in stream_progress.values())
-                                if bytes_total > 0:
-                                    percent = max(0, min(99, int(downloaded_total * 100 / bytes_total)))
-                                    await progress_callback(percent)
+                        percent_value = float(match.group(2))
+                        if stream_id in expected_streams and 0 <= percent_value <= 100:
+                            stream_progress[stream_id] = percent_value
+                            # yt-dlp reports video and audio streams independently.
+                            # Do not wait for byte totals that some extractors omit.
+                            percent = max(0, min(99, int(sum(stream_progress.values()) / len(expected_streams))))
+                            await progress_callback(percent)
 
             try:
                 await asyncio.wait_for(
