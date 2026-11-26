@@ -65,3 +65,60 @@ def test_cleanup_removes_orphan_files_but_keeps_active_job_files(monkeypatch, tm
 
     assert not orphan.exists()
     assert active_partial.exists()
+
+
+def test_bulk_job_creates_one_zip_with_sanitized_unique_names(monkeypatch, tmp_path):
+    import asyncio
+    import json
+    import zipfile
+    from types import SimpleNamespace
+    from app.adapters.registry import adapter_registry
+    from app.worker import _process_bulk_job
+
+    class FakeAdapter:
+        async def download_to_file(self, url, format_id, target, max_bytes, max_seconds, progress_callback=None):
+            payload = (url + format_id).encode()
+            target.write_bytes(payload)
+            if progress_callback:
+                await progress_callback(50)
+            return len(payload), "video/mp4", "../../same video.mp4"
+
+    class FakeStore:
+        def __init__(self): self.progress = []
+        def update_bulk_progress(self, job_id, worker_id, values, *, now): self.progress.append(list(values)); return True
+
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform: FakeAdapter())
+    payload = [{"url": "https://example.test/one", "platform": "x", "format_id": "f1", "height": 720}, {"url": "https://example.test/two", "platform": "x", "format_id": "f2", "height": 1080}]
+    claimed = SimpleNamespace(id="bulk-job", attempts=1, canonical_url=json.dumps(payload))
+    target = tmp_path / "bulk-job.part"
+    store = FakeStore()
+    size, content_type, filename = asyncio.run(_process_bulk_job(claimed, store, "worker", target, 1024, 30))
+    assert content_type == "application/zip"
+    assert filename == "awrlod-downloads.zip"
+    assert size == target.stat().st_size
+    with zipfile.ZipFile(target) as archive:
+        assert archive.namelist() == ["same_video.mp4", "same_video_2.mp4"]
+        assert len(archive.read("same_video.mp4")) > 0
+    assert store.progress
+
+
+def test_bulk_job_rejects_more_than_eight_items(tmp_path):
+    import asyncio
+    import json
+    from types import SimpleNamespace
+    from app.worker import _process_bulk_job
+    claimed = SimpleNamespace(id="bulk-job", attempts=1, canonical_url=json.dumps([{}] * 9))
+    with pytest.raises(ValueError, match="bulk_job_item_count_invalid"):
+        asyncio.run(_process_bulk_job(claimed, None, "worker", tmp_path / "bulk.part", 1024, 30))
+
+
+def test_bulk_job_rejects_invalid_total_size_limit(monkeypatch, tmp_path):
+    import asyncio
+    import json
+    from types import SimpleNamespace
+    from app.worker import _process_bulk_job
+    monkeypatch.setenv("AWRLOD_MAX_BULK_DOWNLOAD_BYTES", "1")
+    payload = [{"url": "https://example.test/a", "platform": "x", "format_id": "f1"}, {"url": "https://example.test/b", "platform": "x", "format_id": "f2"}]
+    claimed = SimpleNamespace(id="bulk-job", attempts=1, canonical_url=json.dumps(payload))
+    with pytest.raises(ValueError, match="bulk_limits_invalid"):
+        asyncio.run(_process_bulk_job(claimed, None, "worker", tmp_path / "bulk.part", 1024, 30))

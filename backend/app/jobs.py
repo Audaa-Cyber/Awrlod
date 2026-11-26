@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import json
 import sqlite3
 import uuid
 from contextlib import closing
@@ -33,6 +34,9 @@ class DownloadJob:
     content_type: str | None = None
     error_code: str | None = None
     download_token_expires_at: float | None = None
+    progress_percent: int = 0
+    progress_items: tuple[int, ...] = ()
+    selected_height: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +48,7 @@ class ClaimedJob:
     lease_owner: str
     attempts: int
     quota_reservation_id: str
+    selected_height: int | None
 
 
 class JobStore:
@@ -58,6 +63,8 @@ class JobStore:
         if database_path != ":memory:":
             Path(database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
+        if os.name != "nt" and database_path != ":memory:":
+            os.chmod(Path(database_path).expanduser().resolve(), 0o600)
 
     @classmethod
     def from_environment(cls) -> "JobStore":
@@ -86,12 +93,22 @@ class JobStore:
                     lease_owner TEXT, lease_expires_at REAL, heartbeat_at REAL,
                     file_path TEXT, file_name TEXT, content_type TEXT, file_size_bytes INTEGER,
                     error_code TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
-                    expires_at REAL NOT NULL, download_token_expires_at REAL
+                    expires_at REAL NOT NULL, download_token_expires_at REAL,
+                    progress_percent INTEGER NOT NULL DEFAULT 0,
+                    progress_items TEXT NOT NULL DEFAULT '[]',
+                    selected_height INTEGER
                 );
                 CREATE INDEX IF NOT EXISTS idx_download_jobs_queue
                     ON download_jobs(status, lease_expires_at, created_at);
                 CREATE INDEX IF NOT EXISTS idx_download_jobs_expiry ON download_jobs(expires_at);
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(download_jobs)")}
+            if "progress_percent" not in columns:
+                db.execute("ALTER TABLE download_jobs ADD COLUMN progress_percent INTEGER NOT NULL DEFAULT 0")
+            if "progress_items" not in columns:
+                db.execute("ALTER TABLE download_jobs ADD COLUMN progress_items TEXT NOT NULL DEFAULT '[]'")
+            if "selected_height" not in columns:
+                db.execute("ALTER TABLE download_jobs ADD COLUMN selected_height INTEGER")
 
     def _encrypt(self, value: str) -> bytes:
         return self._cipher.encrypt(value.encode("utf-8"))
@@ -104,16 +121,16 @@ class JobStore:
 
     def create(self, owner_hash: str, platform: str, format_id: str, canonical_url: str,
                quota_reservation_id: str, *, ttl_seconds: int = 3600,
-               max_attempts: int = 3, now: float) -> str:
+               max_attempts: int = 3, selected_height: int | None = None, now: float) -> str:
         job_id = str(uuid.uuid4())
         with closing(self._connect()) as db:
             db.execute(
                 """INSERT INTO download_jobs
                 (id, owner_hash, platform, format_id, encrypted_url, quota_reservation_id,
-                 status, max_attempts, created_at, updated_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)""",
+                 status, max_attempts, created_at, updated_at, expires_at, selected_height)
+                VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)""",
                 (job_id, owner_hash, platform, format_id, self._encrypt(canonical_url),
-                 quota_reservation_id, max_attempts, now, now, now + ttl_seconds),
+                 quota_reservation_id, max_attempts, now, now, now + ttl_seconds, selected_height),
             )
         return job_id
 
@@ -127,6 +144,9 @@ class JobStore:
             file_size_bytes=row["file_size_bytes"], content_type=row["content_type"],
             error_code=row["error_code"],
             download_token_expires_at=row["download_token_expires_at"],
+            progress_percent=int(row["progress_percent"] or 0),
+            progress_items=tuple(int(value) for value in json.loads(row["progress_items"] or "[]")),
+            selected_height=row["selected_height"],
         )
 
     def get_owned(self, job_id: str, owner_hash: str) -> DownloadJob | None:
@@ -148,7 +168,7 @@ class JobStore:
                 return None
             cursor = db.execute(
                 """UPDATE download_jobs SET status='processing', attempts=attempts+1,
-                lease_owner=?, lease_expires_at=?, heartbeat_at=?, updated_at=?
+                progress_percent=0, progress_items='[]', lease_owner=?, lease_expires_at=?, heartbeat_at=?, updated_at=?
                 WHERE id=? AND (status='queued' OR lease_expires_at <= ?)""",
                 (worker_id, now + lease_seconds, now, now, row["id"], now),
             )
@@ -161,8 +181,30 @@ class JobStore:
                 canonical_url=self._decrypt(row["encrypted_url"]), lease_owner=worker_id,
                 attempts=int(row["attempts"]) + 1,
                 quota_reservation_id=row["quota_reservation_id"],
+                selected_height=row["selected_height"],
             )
 
+    def update_progress(self, job_id: str, worker_id: str, percent: int, *, now: float) -> bool:
+        """Persist verified downloader progress while the worker owns the lease."""
+        percent = max(0, min(99, int(percent)))
+        with closing(self._connect()) as db:
+            cursor = db.execute(
+                "UPDATE download_jobs SET progress_percent=?, updated_at=? "
+                "WHERE id=? AND status='processing' AND lease_owner=? AND lease_expires_at > ?",
+                (percent, now, job_id, worker_id, now),
+            )
+            return cursor.rowcount == 1
+
+    def update_bulk_progress(self, job_id: str, worker_id: str, values: list[int], *, now: float) -> bool:
+        """Persist each video percentage under the active worker lease."""
+        bounded = [max(0, min(100, int(value))) for value in values[:8]]
+        with closing(self._connect()) as db:
+            cursor = db.execute(
+                "UPDATE download_jobs SET progress_percent=0, progress_items=?, updated_at=? "
+                "WHERE id=? AND status='processing' AND lease_owner=? AND lease_expires_at > ?",
+                (json.dumps(bounded, separators=(",", ":")), now, job_id, worker_id, now),
+            )
+            return cursor.rowcount == 1
     def heartbeat(self, job_id: str, worker_id: str, *, now: float, lease_seconds: int = 90) -> bool:
         with closing(self._connect()) as db:
             cursor = db.execute(

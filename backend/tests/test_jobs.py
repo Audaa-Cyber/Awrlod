@@ -125,3 +125,49 @@ def test_exhausted_expired_lease_is_reaped(tmp_path):
     expired = store.cleanup_expired(now=1007)
     assert expired == [(None, "quota-reservation-3")]
     assert store.get_status(job_id) == "failed"
+
+
+
+def test_download_progress_is_bounded_and_only_updated_by_active_lease(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    assert not store.update_progress(job_id, "worker-a", 45, now=1001)
+    assert store.claim_next("worker-a", now=1001, lease_seconds=60)
+    assert not store.update_progress(job_id, "worker-b", 45, now=1002)
+    assert store.update_progress(job_id, "worker-a", 47, now=1002)
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None and job.progress_percent == 47
+    assert store.update_progress(job_id, "worker-a", 150, now=1003)
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None and job.progress_percent == 99
+
+
+def test_bulk_progress_tracks_each_video_and_aggregate(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    store.claim_next("worker-a", now=1001, lease_seconds=60)
+    assert store.update_bulk_progress(job_id, "worker-a", [40, 80, 100], now=1002)
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None
+    assert job.progress_items == (40, 80, 100)
+    assert job.progress_percent == 0
+
+def test_reclaimed_job_resets_stale_progress(tmp_path):
+    store = make_store(tmp_path)
+    job_id = create_job(store, now=1000)
+    store.claim_next("worker-a", now=1001, lease_seconds=10)
+    assert store.update_bulk_progress(job_id, "worker-a", [65, 20], now=1002)
+    store.claim_next("worker-b", now=1012, lease_seconds=10)
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None
+    assert job.progress_percent == 0
+    assert job.progress_items == ()
+
+def test_job_database_file_is_private_on_posix(tmp_path):
+    import os
+    import stat
+    if os.name == "nt":
+        return
+    make_store(tmp_path)
+    mode = stat.S_IMODE((tmp_path / "jobs.sqlite3").stat().st_mode)
+    assert mode == 0o600

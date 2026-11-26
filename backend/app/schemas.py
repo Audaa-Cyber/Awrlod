@@ -21,6 +21,8 @@ class DownloadJobResponse(BaseModel):
     file_name: str | None = None
     file_size_bytes: int | None = None
     error_code: str | None = None
+    progress_percent: int = 0
+    progress_items: list[int] = Field(default_factory=list)
 
 
 class PlatformResponse(BaseModel):
@@ -65,3 +67,14 @@ class VideoMetadataResponse(BaseModel):
 class SearchResponse(BaseModel):
     metadata: VideoMetadataResponse
     formats: list[MediaFormatResponse]
+
+
+class BulkDownloadItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    url: str = Field(min_length=1, max_length=2048)
+    format_id: str = Field(min_length=1, max_length=128)
+
+
+class BulkDownloadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[BulkDownloadItem] = Field(min_length=1, max_length=8)

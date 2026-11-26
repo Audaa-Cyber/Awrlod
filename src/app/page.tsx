@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { siFacebook, siInstagram, siTiktok, siX, siYoutube } from "simple-icons";
 import { Check, ChevronDown, Clipboard, Download, Link2, LockKeyhole, Menu, Moon, Search, Sun, Zap, X as CloseIcon } from "lucide-react";
 
@@ -26,6 +26,8 @@ type DownloadJobPayload = {
   file_name?: string | null;
   file_size_bytes?: number | null;
   error_code?: string | null;
+  progress_percent?: number;
+  progress_items?: number[];
   detail?: string;
 };
 type SearchPayload = {
@@ -39,6 +41,8 @@ type SearchPayload = {
   };
   formats: SearchFormat[];
 };
+
+type BulkItem = { key: string; url: string; metadata: SearchPayload["metadata"]; formats: SearchFormat[]; selectedFormatId: string | null };
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null) return "Duration unavailable";
@@ -88,15 +92,46 @@ export default function Home() {
   const [selectedFormatId, setSelectedFormatId] = useState<string | null>(null);
   const [downloadJob, setDownloadJob] = useState<DownloadJobPayload | null>(null);
   const [downloadError, setDownloadError] = useState("");
+  const autoDownloadedJob = useRef<string | null>(null);
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkInput, setBulkInput] = useState("");
+  const [bulkItems, setBulkItems] = useState<BulkItem[]>([]);
+  const [bulkSearching, setBulkSearching] = useState(false);
+  const [bulkError, setBulkError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const light = theme === "light";
   const detectedPlatform = platforms.find((item) => item.id === detected);
   const selectedPlatform = platforms.find((item) => item.id === platform)!;
+  const downloadJobActive = !!downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing");
+  const bulkJobActive = downloadJobActive;
+
+  useEffect(() => {
+    void fetch("/api/metrics/visit", { method: "POST", cache: "no-store" }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const requestedPlatform = new URLSearchParams(window.location.search).get("platform");
+    if (requestedPlatform && platforms.some((item) => item.id === requestedPlatform)) {
+      setPlatform(requestedPlatform as PlatformId);
+    }
+  }, []);
 
   function resetResult() {
     setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null);
     setSelectedFormatId(null); setDownloadJob(null); setDownloadError("");
   }
+
+  useEffect(() => {
+    if (!downloadJob || downloadJob.status !== "completed" || !downloadJob.download_url || autoDownloadedJob.current === downloadJob.job_id) return;
+    autoDownloadedJob.current = downloadJob.job_id;
+    const anchor = document.createElement("a");
+    anchor.href = downloadJob.download_url;
+    anchor.download = downloadJob.file_name || "video";
+    anchor.rel = "noreferrer";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }, [downloadJob]);
 
   const activeJobId = downloadJob?.job_id;
   const activeJobStatus = downloadJob?.status;
@@ -201,6 +236,37 @@ export default function Home() {
     }
   }
 
+  async function searchBulkLinks() {
+    const links = [...new Set(bulkInput.split(/\r?\n/).map((item) => item.trim()).filter(Boolean))];
+    if (links.length < 1 || links.length > 8) { setBulkError("Add between 1 and 8 video links, one per line."); return; }
+    setBulkSearching(true); setBulkError(""); setBulkItems([]); setDownloadJob(null);
+    try {
+      const results = await Promise.all(links.map(async (link, index): Promise<BulkItem> => {
+        const inspectResponse = await fetch("/api/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) });
+        const inspected = await inspectResponse.json() as { platform?: PlatformId; integration_status?: string; detail?: string };
+        if (!inspectResponse.ok || !inspected.platform) throw new Error(inspected.detail || "One of the links is not supported.");
+        if (inspected.integration_status !== "available") throw new Error("A selected platform does not currently have an enabled download integration.");
+        const searchResponse = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) });
+        const searched = await searchResponse.json() as SearchPayload & { detail?: string };
+        if (!searchResponse.ok) throw new Error(searched.detail || "Could not retrieve one video's details.");
+        if (!searched.formats.length) throw new Error("One video has no available download formats.");
+        return { key: String(index) + "-" + link, url: link, metadata: searched.metadata, formats: searched.formats, selectedFormatId: searched.formats[0].format_id };
+      }));
+      setBulkItems(results);
+    } catch (error) { setBulkError(error instanceof Error ? error.message : "Could not inspect all links."); }
+    finally { setBulkSearching(false); }
+  }
+
+  async function startBulkDownload() {
+    if (!bulkItems.length || bulkItems.some((item) => !item.selectedFormatId)) { setBulkError("Choose a quality for every video first."); return; }
+    setBulkError(""); setDownloadJob(null);
+    try {
+      const response = await fetch("/api/bulk-downloads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: bulkItems.map((item) => ({ url: item.url, format_id: item.selectedFormatId })) }) });
+      const payload = await response.json() as DownloadJobPayload;
+      if (!response.ok) { setBulkError(payload.detail || "Could not create the bulk download."); return; }
+      setDownloadJob(payload);
+    } catch { setBulkError("The bulk download service could not be reached."); }
+  }
   async function pasteLink() {
     try {
       const value = await navigator.clipboard.readText();
@@ -216,6 +282,7 @@ export default function Home() {
           <a href="#download" onClick={() => setMenuOpen(false)}>Download</a>
           <a href="#platforms" onClick={() => setMenuOpen(false)}>Supported Platforms</a>
           <a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a>
+          <a href="/guides" onClick={() => setMenuOpen(false)}>Guides</a>
         </nav>
         <div className="topbar-actions">
           <button className="theme-toggle" type="button" onClick={() => setTheme(light ? "dark" : "light")} aria-label={light ? "Switch to dark theme" : "Switch to light theme"} aria-pressed={light}>
@@ -229,19 +296,21 @@ export default function Home() {
         <section className="hero" id="download" aria-labelledby="hero-title">
           <div className="hero-copy-block">
             <h1 id="hero-title">Download Videos<br /><span>in Seconds.</span></h1>
-            <p className="hero-description">Paste a video link and check whether it’s currently available to process.</p>
+            <p className="hero-description">Paste a link or add up to eight videos. Choose the available quality for each one.</p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
-            <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
+            <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single video</button><button type="button" className={bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk</button></div>
+            {!bulkMode && <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
               <Link2 className="url-leading-icon" size={19} aria-hidden="true" />
               <label className="sr-only" htmlFor="video-url">Video link</label>
-              <input id="video-url" type="url" inputMode="url" autoComplete="url" spellCheck={false} placeholder="Paste video link here..." value={url} onChange={(event) => { setUrl(event.target.value); resetResult(); }} aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
-              <button className="paste-button" type="button" onClick={() => url ? (setUrl(""), resetResult()) : void pasteLink()} aria-label={url ? "Clear link" : "Paste from clipboard"}>{url ? <CloseIcon size={16} /> : <Clipboard size={16} />}<span>{url ? "Clear" : "Paste"}</span></button>
+              <input id="video-url" type="url" disabled={downloadJobActive} inputMode="url" autoComplete="url" spellCheck={false} placeholder="Paste video link here..." value={url} onChange={(event) => { setUrl(event.target.value); resetResult(); }} aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
+              <button className="paste-button" type="button" disabled={downloadJobActive} onClick={() => url ? (setUrl(""), resetResult()) : void pasteLink()} aria-label={url ? "Clear link" : "Paste from clipboard"}>{url ? <CloseIcon size={16} /> : <Clipboard size={16} />}<span>{url ? "Clear" : "Paste"}</span></button>
               <span className="form-divider" />
               <div className="platform-select-wrap">
                 <button
                   className="platform-select-trigger"
                   type="button"
+                  disabled={downloadJobActive}
                   aria-label={"Platform: " + selectedPlatform.name}
                   aria-haspopup="listbox"
                   aria-expanded={platformMenuOpen}
@@ -268,9 +337,38 @@ export default function Home() {
                   </button>)}
                 </div>}
               </div>
-              <button className="search-button" type="submit" disabled={result === "checking"}>{result === "checking" ? "Checking" : "Search"}<Search size={17} /></button>
-            </form>
-            <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
+              <button className="search-button" type="submit" disabled={result === "checking" || downloadJobActive}>{result === "checking" ? "Checking" : "Search"}<Search size={17} /></button>
+            </form>}
+            {bulkMode && <div className="bulk-tool">
+              <label htmlFor="bulk-video-links">Video links <span>One link per line · maximum 8</span></label>
+              <textarea id="bulk-video-links" value={bulkInput} disabled={bulkJobActive} onChange={(event) => setBulkInput(event.target.value)} placeholder="Paste video links here, one per line..." rows={5} />
+              <button className="search-button bulk-search-button" type="button" onClick={() => void searchBulkLinks()} disabled={bulkSearching || bulkJobActive}>{bulkSearching ? "Checking videos…" : "Find videos"}<Search size={17} /></button>
+              {bulkError && <p className="bulk-error" role="alert">{bulkError}</p>}
+              {bulkItems.length > 0 && <div className="bulk-item-list">
+                {bulkItems.map((item, index) => <article className="bulk-item-card" key={item.key}>
+                  {item.metadata.thumbnail_url && <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={item.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />
+                  </>}
+                  <div className="bulk-item-details">
+                    <div className="bulk-item-heading"><strong>{item.metadata.title}</strong><button type="button" onClick={() => setBulkItems((current) => current.filter((entry) => entry.key !== item.key))} disabled={bulkJobActive}>Remove</button></div>
+                    <span>{platforms.find((entry) => entry.id === item.metadata.platform)?.name || item.metadata.platform} · {formatDuration(item.metadata.duration_seconds)}</span>
+                    {downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing") && <small className="bulk-item-progress">Processing{(downloadJob.progress_items?.[index] || 0) > 0 ? " · " + downloadJob.progress_items?.[index] + "%" : ""}</small>}
+                    <label htmlFor={"bulk-format-" + index}>Download quality</label>
+                    <select id={"bulk-format-" + index} value={item.selectedFormatId || ""} disabled={bulkJobActive} onChange={(event) => setBulkItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, selectedFormatId: event.target.value } : entry))}>
+                      {item.formats.map((format) => <option key={format.format_id} value={format.format_id}>{format.has_video && format.height ? format.height + "p" : "Audio"} · {format.container.toUpperCase()} · {format.has_audio ? "Audio included" : "Video only"} · {formatFileSize(format.file_size_bytes)}</option>)}
+                    </select>
+                  </div>
+                </article>)}
+                <button className="download-action-button bulk-download-button" type="button" onClick={() => void startBulkDownload()} disabled={!!downloadJob && downloadJob.status !== "failed" && downloadJob.status !== "expired"}>Download all as ZIP <Download size={15} /></button>
+              </div>}
+              {downloadJob && bulkItems.length > 0 && <div className="download-job-status" role="status" aria-live="polite">
+                {(downloadJob.status === "queued" || downloadJob.status === "processing") && "Processing"}
+                {downloadJob.status === "completed" && "Your ZIP download is starting."}
+                {downloadJob.status === "failed" && "The bulk download could not be completed. " + (downloadJob.error_code || "")}
+              </div>}
+            </div>}
+            {!bulkMode && <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
               {result === "idle" && <span>By continuing, you confirm you have the right to access this content.</span>}
               {result === "checking" && <span className="feedback-progress"><span className="progress-dot" /> Checking your link…</span>}
               {(result === "invalid" || result === "error") && <span className="feedback-error">{apiMessage}</span>}
@@ -298,19 +396,23 @@ export default function Home() {
                   </div>
                   <button className="download-action-button" type="button" onClick={() => void startDownload()} disabled={!selectedFormatId || (!!downloadJob && downloadJob.status !== "failed" && downloadJob.status !== "expired")}>Download selected format <Download size={15} /></button>
                   {downloadJob && <div className="download-job-status" role="status" aria-live="polite">
-                    {downloadJob.status === "queued" && "Queued. Waiting for a worker…"}
-                    {downloadJob.status === "processing" && "Processing your video…"}
-                    {downloadJob.status === "completed" && downloadJob.download_url && <a href={downloadJob.download_url}>Download {downloadJob.file_name || "your video"} <Download size={14} /></a>}
+                    {downloadJob.status === "queued" && "Processing"}
+                    {downloadJob.status === "processing" && "Processing" + (typeof downloadJob.progress_percent === "number" && downloadJob.progress_percent > 0 ? " · " + downloadJob.progress_percent + "%" : "")}
+                    {downloadJob.status === "completed" && "Your download is starting."}
                     {downloadJob.status === "failed" && "The download could not be completed. " + (downloadJob.error_code || "")}
                     {downloadJob.status === "expired" && "This download job has expired. Search again to create a new one."}
                   </div>}
                   {downloadError && <span className="search-result-note">{downloadError}</span>}
                 </div>
               </div>}
-            </div>
+            </div>}
           </section>
-          <div className="hero-platforms" aria-label="Platforms">
-            {platforms.map((item) => <span className="hero-platform" key={item.id}><PlatformIcon platform={item} /><span>{item.name}</span></span>)}
+          <div className="hero-platforms" aria-label="Supported platforms">
+            <div className="hero-platform-track">
+              {[0, 1].map((copy) => <div className="hero-platform-group" key={copy} aria-hidden={copy === 1}>
+                {platforms.map((item) => <span className="hero-platform" key={item.id}><PlatformIcon platform={item} /><span>{item.name}</span></span>)}
+              </div>)}
+            </div>
           </div>
         </section>
 
@@ -320,20 +422,12 @@ export default function Home() {
           <article className="benefit"><LockKeyhole size={23} strokeWidth={1.7} /><h2>Privacy-minded</h2><p>Designed around temporary processing, not a personal media library.</p></article>
         </section>
 
-        <section className="content-section" id="platforms">
-          <div className="section-heading"><div><span className="section-kicker">SUPPORTED PLATFORMS</span><h2>Check links from the platforms you use.</h2></div><p></p></div>
-          <div className="platform-list">
-            {platforms.map((item, index) => <div className="platform-row" key={item.id}><span className="row-index">0{index + 1}</span><PlatformIcon platform={item} /><strong>{item.name}</strong><span className="platform-note">Link recognized</span><span className="availability">Downloads not available yet</span></div>)}
-          </div>
-          <p className="fine-print"></p>
-        </section>
-
         <section className="content-section" id="how-it-works">
           <div className="section-heading"><div><span className="section-kicker">HOW IT WORKS</span><h2>Three steps. That’s it.</h2></div><p></p></div>
           <div className="steps-grid">
             <article className="step"><span className="step-number">01</span><div><h3>Copy a video link</h3><p>Copy the video’s link using the platform’s Share option.</p></div></article>
             <article className="step"><span className="step-number">02</span><div><h3>Select its platform</h3><p>Choose the platform the video comes from, then select Search.</p></div></article>
-            <article className="step"><span className="step-number">03</span><div><h3>See whether it’s available</h3><p>If downloading becomes available for that source, you’ll see the video details and available download options here.</p></div></article>
+            <article className="step"><span className="step-number">03</span><div><h3>See whether it’s available</h3><p>Choose an available quality and download. Add up to eight links to receive one ZIP file.</p></div></article>
           </div>
         </section>
 
@@ -357,23 +451,75 @@ export default function Home() {
           <div className="faq-list">
             <details><summary>What is Awrlod?</summary><p>Awrlod is a simple video link tool. Paste a link to check its source and whether downloading is currently available.</p></details>
             <details><summary>How do I use Awrlod?</summary><p>Copy the video link, paste it into the box, choose the platform and select Search. If downloading is supported for that video, the available options will appear here.</p></details>
-            <details><summary>Can I download videos right now?</summary><p>Not yet. Awrlod can currently recognize links from the platforms listed on this page, but video downloading is not active. We’ll show download options here once a supported source is ready.</p></details>
+            <details><summary>Can I download videos right now?</summary><p>Downloading is available only for platforms explicitly enabled by the deployment. When a source is enabled, Awrlod shows the formats it actually provides.</p></details>
             <details><summary>Which platforms can I use?</summary><p>Awrlod currently recognizes links from YouTube, TikTok, Instagram, Facebook and X. Link recognition does not mean that video downloads are available for that platform.</p></details>
             <details><summary>Can I choose the video quality?</summary><p>When downloads become available, you’ll be able to choose from the qualities actually provided for that video. If 1080p or 4K isn&apos;t available, it won&apos;t be offered.</p></details>
             <details><summary>Do I need to create an account?</summary><p>No. You can use Awrlod without signing up or creating a profile.</p></details>
-            <details><summary>Where will my video be saved?</summary><p>When downloading is available, the file will be saved using your browser’s normal download settings. You can usually find it in your Downloads folder.</p></details>
+            <details><summary>Where will my video be saved?</summary><p>Completed downloads start automatically and are saved using your browser’s normal download settings. Bulk downloads arrive as one ZIP file.</p></details>
             <details><summary>Why isn&apos;t my link working?</summary><p>Check that the link is complete and that the video is publicly accessible. Some links may be private, restricted, removed or from a source Awrlod cannot currently process.</p></details>
             <details><summary>Is Awrlod free?</summary><p>Awrlod is currently being developed. We’ll publish clear pricing information if that changes.</p></details>
             <details><summary>Can I download any video I find online?</summary><p>No. Only download videos you own or have permission to save, and follow the platform’s terms and applicable laws. A public link does not automatically give you permission to download or reuse a video.</p></details>
-            <details><summary>Does Awrlod keep my downloads?</summary><p>Awrlod is designed without user accounts or a permanent download history. When temporary media processing is introduced, files will be kept only as long as needed to complete the download or until they expire.</p></details>
+            <details><summary>Does Awrlod keep my downloads?</summary><p>Awrlod is designed without user accounts or a permanent download history. Temporary media files are intended to be deleted after delivery or when the associated job expires.</p></details>
           </div>
         </section>
 
-        <footer className="footer">
-          <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
-          <span className="footer-note">Simple video links. Clear choices.</span>
-          <nav className="footer-links" aria-label="Footer"><a href="#platforms">Platforms</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub</a></nav>
-          <span className="copyright">© {new Date().getFullYear()} Awrlod</span>
+        <footer className="site-footer">
+          <div className="footer-cta">
+            <div><span className="footer-heading">READY WHEN YOU ARE</span><h2>Have a video link ready?</h2><p>Check what’s available in a few seconds.</p></div>
+            <a className="footer-cta-button" href="#download">Start downloading <span aria-hidden="true">↗</span></a>
+          </div>
+          <div className="footer-main">
+            <div className="footer-identity">
+              <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
+              <p>Simple video links. Clear choices.<br />No account. No clutter.</p>
+              <div className="footer-platforms" aria-label="Recognized platforms">
+                <span className="footer-platform-label">PLATFORMS</span>
+                <div className="footer-platform-icons">
+                  {platforms.map((item) => <span key={item.id} title={item.name}><PlatformIcon platform={item} /></span>)}
+                </div>
+              </div>
+            </div>
+            <div className="footer-nav-group">
+              <span className="footer-heading">EXPLORE</span>
+              <nav className="footer-links" aria-label="Explore Awrlod">
+                <a href="#download">Video downloader</a>
+                <a href="#how-it-works">How it works</a>
+                <a href="#formats">Formats &amp; quality</a>
+                <a href="#faq">Homepage FAQ</a>
+                <a href="/faq">All questions answered</a>
+                <a href="/youtube-video-downloader">YouTube video downloader</a>
+                <a href="/tiktok-video-downloader">TikTok video downloader</a>
+                <a href="/instagram-video-downloader">Instagram video downloader</a>
+                <a href="/facebook-video-downloader">Facebook video downloader</a>
+                <a href="/x-video-downloader">X video downloader</a>
+                <a href="/guides">Video guides</a>
+                <a href="/guides/video-formats-and-quality">Video formats and quality</a>
+                <a href="/guides/why-video-links-fail">Why a video link may not work</a>
+              </nav>
+            </div>
+            <div className="footer-nav-group">
+              <span className="footer-heading">RESOURCES</span>
+              <nav className="footer-links" aria-label="Awrlod resources">
+                <a href="/about">About Awrlod</a>
+                <a href="/support">Help &amp; support</a>
+                <a href="/sitemap">Sitemap</a>
+                <a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+              </nav>
+            </div>
+            <div className="footer-nav-group">
+              <span className="footer-heading">LEGAL</span>
+              <nav className="footer-links" aria-label="Legal">
+                <a href="/privacy">Privacy policy</a>
+                <a href="/terms">Terms of service</a>
+                <a href="#privacy">Privacy-minded design</a>
+              </nav>
+            </div>
+          </div>
+          <div className="footer-bottom">
+            <span>© {new Date().getFullYear()} Awrlod. All rights reserved.</span>
+            <span className="footer-disclaimer">Only download content you own or have permission to save.</span>
+            <a href="#top" className="back-to-top">Back to top ↑</a>
+          </div>
         </footer>
       </div>
     </main>

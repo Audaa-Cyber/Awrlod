@@ -36,9 +36,11 @@ export async function POST(request: NextRequest) {
     "Content-Type": "application/json",
     "X-Awrlod-Client-Token": clientToken,
   };
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor && forwardedFor.length <= 256) {
-    headers["X-Forwarded-For"] = forwardedFor;
+  // The API trusts this value only when the direct peer is an explicitly
+  // configured proxy in AWRLOD_TRUSTED_PROXY_IPS.
+  const clientIp = request.headers.get("x-real-ip");
+  if (clientIp && clientIp.length <= 64) {
+    headers["X-Real-IP"] = clientIp;
   }
 
   try {

@@ -18,7 +18,7 @@ import tempfile
 import time
 import warnings
 from pathlib import Path
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from app.adapters.base import DownloadAsset, MediaFormat, PlatformAdapter, VideoMetadata
 
@@ -184,6 +184,8 @@ class YtDlpAdapter(PlatformAdapter):
             ext = str(video.get("ext") or "mkv").lower()
             if not re.fullmatch(r"[a-z0-9]{1,8}", ext):
                 ext = "mkv"
+            # Split streams are merged into Matroska by the downloader.
+            output_container = "mkv" if audio_id else ext
             try:
                 token = _format_token(video_id, audio_id)
             except ValueError:
@@ -192,7 +194,7 @@ class YtDlpAdapter(PlatformAdapter):
             total_size = video_size + audio_size if video_size is not None and audio_size is not None else video_size
             media_format = MediaFormat(
                 format_id=token,
-                container=ext,
+                container=output_container,
                 video_codec=str(video.get("vcodec") or "") or None,
                 audio_codec=str(audio_codec or "") or None,
                 width=width,
@@ -257,6 +259,7 @@ class YtDlpAdapter(PlatformAdapter):
         target: Path,
         max_bytes: int,
         max_seconds: int,
+        progress_callback: Callable[[int], Awaitable[None]] | None = None,
     ) -> tuple[int, str, str]:
         info = await self._get_info(canonical_url)
         choices = self._build_formats(info)
@@ -276,8 +279,9 @@ class YtDlpAdapter(PlatformAdapter):
             "--ignore-config",
             "--no-playlist",
             "--no-warnings",
-            "--quiet",
-            "--no-progress",
+            "--progress",
+            "--newline",
+            "--progress-template", "download:AW_PROGRESS:%(info.format_id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s",
             "--no-cache-dir",
             "--no-overwrites",
             "--no-continue",
@@ -315,10 +319,42 @@ class YtDlpAdapter(PlatformAdapter):
                 env=environment,
                 start_new_session=(os.name != "nt"),
             )
+            stderr_tail = bytearray()
+            stderr_limit = 256 * 1024
+            expected_streams = {video_id}
+            if audio_id:
+                expected_streams.add(audio_id)
+            stream_progress: dict[str, tuple[int, int]] = {}
+
+            async def read_progress() -> None:
+                if process is None or process.stderr is None:
+                    return
+                while True:
+                    line = await process.stderr.readline()
+                    if not line:
+                        return
+                    stderr_tail.extend(line)
+                    if len(stderr_tail) > stderr_limit:
+                        del stderr_tail[:-stderr_limit]
+                    match = re.search(rb"AW_PROGRESS:([A-Za-z0-9._-]+)\|([0-9]+)\|([0-9]+)", line)
+                    if match and progress_callback is not None:
+                        stream_id = match.group(1).decode("ascii", errors="ignore")
+                        downloaded = int(match.group(2))
+                        total = int(match.group(3))
+                        if stream_id in expected_streams and total > 0:
+                            stream_progress[stream_id] = (min(downloaded, total), total)
+                            if expected_streams.issubset(stream_progress):
+                                downloaded_total = sum(value[0] for value in stream_progress.values())
+                                bytes_total = sum(value[1] for value in stream_progress.values())
+                                if bytes_total > 0:
+                                    percent = max(0, min(99, int(downloaded_total * 100 / bytes_total)))
+                                    await progress_callback(percent)
+
             try:
-                _stdout, stderr = await asyncio.wait_for(
-                    process.communicate(), timeout=max_seconds
+                await asyncio.wait_for(
+                    asyncio.gather(read_progress(), process.wait()), timeout=max_seconds
                 )
+                stderr = bytes(stderr_tail)
             except TimeoutError as exc:
                 if os.name != "nt":
                     try:

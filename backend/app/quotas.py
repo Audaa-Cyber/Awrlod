@@ -61,6 +61,8 @@ class QuotaService:
                 parents=True, exist_ok=True
             )
         self._initialize()
+        if os.name != "nt" and database_path != ":memory:":
+            os.chmod(Path(database_path).expanduser().resolve(), 0o600)
 
     @classmethod
     def from_environment(cls) -> "QuotaService":

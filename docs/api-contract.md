@@ -1,7 +1,7 @@
 # Awrlod API Contract
 
 **Version:** 0.3  
-**Status:** Inspection, adapter-backed metadata discovery, and single-node download job lifecycle implemented. No provider adapter is enabled.
+**Status:** Inspection, adapter-backed metadata discovery, single downloads, and bounded batch ZIP jobs implemented. No provider adapter is enabled by default.
 
 ## Base path
 
@@ -41,13 +41,25 @@ The implemented Next.js `/api/downloads` proxy forwards the HttpOnly browser ses
 
 Quota responses: 409 for duplicate/in-progress videos, 429 when the daily download limit is reached, 503 when adapter or durable storage is unavailable.
 
+## POST /bulk-downloads
+
+Creates one ZIP job for 1–8 videos. Every item contains its own `url` and `format_id`; the API revalidates every URL and format and reserves the daily download quota separately for each video.
+
+Request:
+
+```json
+{"items":[{"url":"https://provider.example/a","format_id":"format-a"},{"url":"https://provider.example/b","format_id":"format-b"}]}
+```
+
+The worker downloads up to the configured bounded concurrency, packages the files into `awrlod-downloads.zip`, and delivers that ZIP through the same signed job flow. Batch processing has a configurable total byte limit and runtime limit.
+
 ## GET /jobs/{job_id}
 
 Requires the same `X-Awrlod-Client-Token` browser session that created the job. The Next.js `/api/jobs/{jobId}` proxy forwards the HttpOnly cookie and rewrites the signed delivery path to the same-origin `/api/deliver/{token}` route. A job belonging to another session is returned as 404.
 
 States: `queued`, `processing`, `completed`, `failed`, `expired`.
 
-When completed, the response includes a five-minute `download_url` and file metadata. The signed URL expires no later than the job's one-hour expiry.
+While processing, single jobs keep `progress_percent` at zero until yt-dlp reports a usable total byte count. Bulk jobs return `progress_items`, one percentage per video; the API does not invent a batch-wide percentage. When completed, the response includes a short-lived `download_url` and file metadata. The signed URL never outlives the job (one hour for single jobs, two hours for batch jobs).
 
 ## GET /downloads/{signed_token}
 
@@ -61,5 +73,5 @@ Verifies the HMAC signature and token expiry, checks that the job is completed a
 - Job source URLs are encrypted at rest; raw URLs are not written to the quota ledger.
 - Job TTL is one hour; signed delivery tokens last at most five minutes per issuance. The worker deletes expired files and releases abandoned quota reservations.
 - Current storage and SQLite implementation is single-node only. Use shared transactional storage and a shared private media store before horizontal scaling.
-- The worker currently transfers one playable asset. FFmpeg merging of separate audio/video tracks is not implemented yet.
+- The yt-dlp worker merges separate audio/video tracks with FFmpeg without re-encoding when needed. Bulk jobs produce one ZIP archive and clean their staging files after packaging.
 - No platform can be downloaded until a documented, authorized adapter is registered.

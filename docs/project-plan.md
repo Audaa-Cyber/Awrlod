@@ -12,7 +12,7 @@ Use iterative and incremental development with risk-driven sequencing. Validate 
 1. Requirements and feasibility: validate platform access, user workflow, scope, hosting, and cost.
 2. Analysis and design: finalize models, API contracts, architecture, security, and UX.
 3. Technical proof of concept: prove one permitted end-to-end source workflow, media processing, temporary delivery, and cleanup.
-4. Implementation: frontend, API, adapters, quotas, background processing, storage, analytics.
+4. Implementation: frontend, API, adapters, quotas, background processing, storage, aggregate analytics.
 5. Verification and validation: automated, security, accessibility, performance, and end-to-end testing.
 6. Deployment and maintenance: monitoring, incident response, compatibility reviews, and operations.
 

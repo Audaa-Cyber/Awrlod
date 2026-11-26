@@ -59,6 +59,10 @@ The API and worker share the same SQLite paths and private media directory. Keep
 API: http://127.0.0.1:8000  
 OpenAPI docs: http://127.0.0.1:8000/api/docs
 
+## Container deployment
+
+See [the single-node deployment guide](../docs/deployment.md). The Compose stack uses one persistent data volume and is not horizontally scalable. Keep provider integrations disabled until permission review and host-level egress filtering are complete.
+
 ## Test
 
 ```powershell
@@ -73,33 +77,46 @@ python -m pytest backend/tests -q
 - `POST /api/v1/inspect`
 - `POST /api/v1/search`
 - `POST /api/v1/downloads` with `url` and `format_id`; requires a permitted adapter, browser-session header, and configured quotas/job storage.
+- `POST /api/v1/bulk-downloads` with 1–8 `{url, format_id}` items; validates each selected format, reserves quota per video, and returns one ZIP job.
 - `GET /api/v1/jobs/{job_id}` with the same browser-session header.
 - `GET /api/v1/downloads/{signed_token}` streams a completed temporary file.
 
-The browser-facing Next.js routes are `/api/downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}`.
+The browser-facing Next.js routes are `/api/downloads`, `/api/bulk-downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}`.
 
-The Next.js search and download proxies issue or reuse the HttpOnly browser-session cookie and forward it as `X-Awrlod-Client-Token`; the job-status proxy forwards the same token. Do not expose this token to browser JavaScript. The frontend polls job status and presents the signed delivery link when processing completes.
+The Next.js search and download proxies issue or reuse the HttpOnly browser-session cookie and forward it as `X-Awrlod-Client-Token`; the job-status proxy forwards the same token. Do not expose this token to browser JavaScript. The frontend polls job status and automatically starts the signed file download when processing completes. The UI shows a percentage only when yt-dlp reports a real percentage; it does not invent progress or display an elapsed timer.
 
 ## Download jobs
 
 - Job states: `queued`, `processing`, `completed`, `failed`, `expired`.
 - Workers claim jobs transactionally with a 90-second lease and renew it while processing. Expired leases can be reclaimed; retries are capped at three attempts.
+- Bulk jobs process up to eight videos from mixed enabled platforms, preserve an independent selected format per video, and package the results into one ZIP. The worker enforces `AWRLOD_MAX_BULK_DOWNLOAD_BYTES` (default 2 GiB) and `AWRLOD_MAX_BULK_JOB_SECONDS` (default 3600 seconds).
 - Source URLs are encrypted at rest with Fernet. Job ownership is scoped to an HMAC of the random browser-session token.
 - A successful job gets a short-lived HMAC-signed download token. Delivery is streamed from a private temporary directory and never exposed as a public static file.
-- Jobs and files expire after one hour. The worker removes expired files and releases abandoned quota reservations.
-- Download quota reservations last two hours to cover queueing and processing. Successful jobs commit the reservation; terminal failures release it.
+- Single-download jobs and files expire after one hour; batch ZIP jobs expire after two hours to allow bounded queueing plus multi-video processing. The worker deletes media immediately after delivery and also reaps expired files, abandoned batch staging directories, and abandoned quota reservations.
+- Download quota reservations last two hours to cover queueing and processing. Successful jobs commit each reservation; terminal failures release every reservation in the batch.
 - SQLite and local disk are single-node only. Multi-replica production needs a shared transactional database, shared private object storage, and a distributed queue or equivalent atomic lease backend.
 - Configure the worker's outbound network egress firewall. The worker requires HTTPS and exact allowlisted media hosts, rejects non-public DNS answers, disallows redirects, and enforces a byte limit. DNS validation alone does not eliminate DNS-rebinding risk.
 - The yt-dlp adapter returns only actual formats discovered from the source. When the selected video and audio are separate streams, yt-dlp invokes FFmpeg to merge them into Matroska without re-encoding. Combined source formats are kept in their original container where possible.
 - yt-dlp is a third-party extractor, not a guarantee that every URL will work. Extractor support and platform behavior can change; private, login-only, DRM-protected, geo-restricted, or anti-bot-protected content is not supported by this integration.
 - Provider extraction happens in a subprocess for downloads, with a job timeout, file-size limit, no user/system yt-dlp config, no cookies, no proxy, and no playlist mode. Keep yt-dlp updated through reviewed dependency upgrades.
 
+## Aggregate analytics
+
+Awrlod stores daily counters only: page loads, successful/failed searches by platform, successful/failed downloads by platform and selected resolution, and aggregate processing-time totals. It does not store per-user events, raw IP addresses, browser tokens, job IDs, or submitted URLs in analytics. Page loads are request counts, not unique-visitor tracking. Aggregate rows are retained for 90 days.
+
+Export the last 30 days from the backend environment:
+
+```powershell
+$env:PYTHONPATH = "backend"
+python -m app.metrics --days 30
+```
+
 ## Quotas and privacy
 
 - Searches: 20 per browser identity and 100 aggregate per IP per UTC day.
 - Unique downloads: 10 per browser identity and 50 aggregate per IP per UTC day.
 - The quota ledger stores HMAC digests, not raw IPs, browser tokens, URLs, or provider IDs.
-- The API trusts forwarded IP headers only from exact configured proxy peer IPs. The ingress proxy must overwrite/sanitize forwarded headers.
+- The API trusts `X-Real-IP` only from exact configured proxy peer IPs. The ingress proxy must overwrite this header and strip any client-supplied copy; Next.js forwards only this normalized value.
 - SQLite is single-node only and requires persistent private storage.
 
 ## Security boundary

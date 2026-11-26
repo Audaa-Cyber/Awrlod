@@ -1,32 +1,71 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-const siteDescription = "Check video links from YouTube, TikTok, Instagram, Facebook and X with Awrlod. No account or saved download history. See platform availability and real format options where permitted.";
+const siteDescription =
+  "Check video links from YouTube, TikTok, Instagram, Facebook and X. See real media details and available formats where permitted, with no account or saved download history.";
+
+function getCanonicalSiteUrl(): string | undefined {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (!configured) return undefined;
+
+  try {
+    const url = new URL(configured);
+    if (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password
+    ) {
+      return url.origin;
+    }
+  } catch {
+    // Leave metadata relative until a valid public origin is configured.
+  }
+
+  return undefined;
+}
+
+const siteUrl = getCanonicalSiteUrl();
+const metadataBase = siteUrl ? new URL(siteUrl) : undefined;
+const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
 
 export const metadata: Metadata = {
+  metadataBase,
   title: {
-    default: "Awrlod | Video Downloader and Video Link Checker",
+    default: "Awrlod | Online Video Downloader",
     template: "%s | Awrlod",
   },
   description: siteDescription,
   applicationName: "Awrlod",
-  keywords: [
-    "video downloader", "online video downloader", "video link checker",
-    "YouTube video link", "TikTok video link", "Instagram video link",
-    "Facebook video link", "X video link", "video formats", "video quality",
-    "no account video tool", "privacy conscious video downloader",
-  ],
-  robots: { index: true, follow: true },
+  category: "technology",
+  alternates: { canonical: "/" },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  ...(googleVerification
+    ? { verification: { google: googleVerification } }
+    : {}),
   openGraph: {
     type: "website",
+    locale: "en_US",
     siteName: "Awrlod",
-    title: "Awrlod | Video Downloader and Video Link Checker",
+    title: "Awrlod | Online Video Downloader",
     description: siteDescription,
+    url: "/",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Awrlod online video downloader" }],
   },
   twitter: {
-    card: "summary",
-    title: "Awrlod | Video Downloader and Video Link Checker",
+    card: "summary_large_image",
+    title: "Awrlod | Online Video Downloader",
     description: siteDescription,
+    images: ["/twitter-image"],
   },
 };
 
@@ -36,23 +75,46 @@ export const viewport: Viewport = {
   themeColor: "#080808",
 };
 
-const faqSchema = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: [
-    { "@type": "Question", name: "What is Awrlod?", acceptedAnswer: { "@type": "Answer", text: "Awrlod is a web-based video link tool. It is designed to recognize supported video URLs and, when permitted integrations are available, present real media details and download options." } },
-    { "@type": "Question", name: "Which platforms does Awrlod support?", acceptedAnswer: { "@type": "Answer", text: "Awrlod currently recognizes links from YouTube, TikTok, Instagram, Facebook, and X. Recognition does not mean downloads are enabled for every platform." } },
-    { "@type": "Question", name: "Do I need to create an account?", acceptedAnswer: { "@type": "Answer", text: "No account or sign-up is part of the product design. There is no personal download library or persistent download history." } },
-    { "@type": "Question", name: "Can I download videos in HD or 4K?", acceptedAnswer: { "@type": "Answer", text: "Quality depends on the media actually made available by the source and the permissions for that content. Awrlod should show only available resolutions, not invent higher quality options." } },
-  ],
-};
+const structuredData = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Awrlod",
+    description: siteDescription,
+    url: siteUrl || undefined,
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "Awrlod",
+    applicationCategory: "MultimediaApplication",
+    brand: { "@type": "Brand", name: "Awrlod" },
+    operatingSystem: "Any",
+    browserRequirements: "Requires a modern browser with JavaScript enabled.",
+    description: siteDescription,
+    featureList: [
+      "Video link recognition for YouTube, TikTok, Instagram, Facebook, and X",
+      "Single-link checks and batch submissions of up to eight links",
+      "Displays media formats and resolutions returned by an enabled source integration",
+      "Temporary media processing without user accounts or a personal download library"
+    ],
+    codeRepository: "https://github.com/Audaa-Cyber/Awrlod",
+    url: siteUrl || undefined,
+  },
+];
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
       <body>
         {children}
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
+        {structuredData.map((schema) => (
+          <script
+            key={schema["@type"]}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          />
+        ))}
       </body>
     </html>
   );

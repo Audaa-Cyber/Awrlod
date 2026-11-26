@@ -35,8 +35,8 @@ export async function POST(request: NextRequest) {
     "Content-Type": "application/json",
     "X-Awrlod-Client-Token": clientToken,
   };
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor && forwardedFor.length <= 256) headers["X-Forwarded-For"] = forwardedFor;
+  const clientIp = request.headers.get("x-real-ip");
+  if (clientIp && clientIp.length <= 64) headers["X-Real-IP"] = clientIp;
 
   try {
     const upstream = await fetch(new URL("/api/v1/downloads", backendOrigin), {

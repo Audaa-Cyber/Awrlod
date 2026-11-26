@@ -91,7 +91,7 @@ def test_api_responses_include_defensive_headers():
 def test_inspect_rejects_oversized_request_body():
     response = client.post(
         "/api/v1/inspect",
-        content=b'{"url":"' + (b"a" * 17000) + b'"}',
+        content=b'{"url":"' + (b"a" * 33000) + b'"}',
         headers={"content-type": "application/json"},
     )
     assert response.status_code == 413
@@ -274,7 +274,7 @@ def test_untrusted_forwarded_ip_header_is_ignored(monkeypatch):
     monkeypatch.setenv("AWRLOD_TRUSTED_PROXY_IPS", "10.0.0.5")
     request = SimpleNamespace(
         client=SimpleNamespace(host="198.51.100.20"),
-        headers={"x-forwarded-for": "203.0.113.77"},
+        headers={"x-real-ip": "203.0.113.77"},
     )
     assert resolve_client_ip(request) == "198.51.100.20"
 
@@ -286,7 +286,7 @@ def test_trusted_proxy_forwarded_ip_is_used(monkeypatch):
     monkeypatch.setenv("AWRLOD_TRUSTED_PROXY_IPS", "10.0.0.5")
     request = SimpleNamespace(
         client=SimpleNamespace(host="10.0.0.5"),
-        headers={"x-forwarded-for": "203.0.113.77, 10.0.0.8"},
+        headers={"x-real-ip": "203.0.113.77", "x-forwarded-for": "198.51.100.99"},
     )
     assert resolve_client_ip(request) == "203.0.113.77"
 
@@ -298,7 +298,7 @@ def test_malformed_forwarded_ip_falls_back_to_trusted_peer(monkeypatch):
     monkeypatch.setenv("AWRLOD_TRUSTED_PROXY_IPS", "10.0.0.5")
     request = SimpleNamespace(
         client=SimpleNamespace(host="10.0.0.5"),
-        headers={"x-forwarded-for": "not-an-ip"},
+        headers={"x-real-ip": "not-an-ip"},
     )
     assert resolve_client_ip(request) == "10.0.0.5"
 
@@ -326,7 +326,7 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
     import time
     from cryptography.fernet import Fernet
 
-    from app.adapters.base import MediaFormat
+    from app.adapters.base import MediaFormat, VideoMetadata
     from app.adapters.registry import adapter_registry
     from app.jobs import JobStore
 
@@ -345,6 +345,9 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
     class FakeAdapter:
         platform_id = "youtube"
 
+        async def get_metadata(self, canonical_url):
+            return VideoMetadata(platform="youtube", source_id="dQw4w9WgXcQ", title="Test video", thumbnail_url=None, duration_seconds=90)
+
         async def get_formats(self, canonical_url):
             return [MediaFormat(
                 format_id="mp4-720", container="mp4", video_codec="h264",
@@ -359,11 +362,18 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
         headers={"X-Awrlod-Client-Token": browser_token},
     )
     assert response.status_code == 202
+    duplicate = client.post(
+        "/api/v1/downloads",
+        json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "format_id": "mp4-720"},
+        headers={"X-Awrlod-Client-Token": browser_token},
+    )
+    assert duplicate.status_code == 409
     job_id = response.json()["job_id"]
     store = JobStore(str(tmp_path / "jobs.sqlite3"), encryption_key)
     now = time.time()
     claimed = store.claim_next("test-worker", now=now)
     assert claimed is not None and claimed.id == job_id
+    assert claimed.selected_height == 720
     file_path = media_root / f"{job_id}.media"
     file_path.write_bytes(b"authorized video bytes")
     assert store.complete(
@@ -383,3 +393,97 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
     assert delivered.status_code == 200
     assert delivered.content == b"authorized video bytes"
     assert "attachment" in delivered.headers["content-disposition"]
+    assert not file_path.exists()
+
+
+def test_bulk_download_queues_one_job_and_reserves_each_video(monkeypatch, tmp_path):
+    import json
+    import time
+    from cryptography.fernet import Fernet
+    from app.adapters.base import MediaFormat, VideoMetadata
+    from app.adapters.registry import adapter_registry
+    from app.jobs import JobStore
+
+    browser_token = "browser-token-for-bulk-test-0001"
+    encryption_key = Fernet.generate_key().decode()
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-quota-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quotas.sqlite3"))
+    monkeypatch.setenv("AWRLOD_JOB_OWNER_SECRET", "test-owner-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_JOB_ENCRYPTION_KEY", encryption_key)
+    monkeypatch.setenv("AWRLOD_JOB_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+
+    class FakeAdapter:
+        async def get_metadata(self, canonical_url):
+            return VideoMetadata(platform="youtube", source_id=canonical_url.rsplit("/", 1)[-1], title="Batch video", thumbnail_url=None, duration_seconds=60)
+        async def get_formats(self, canonical_url):
+            return [MediaFormat(format_id="mp4-720", container="mp4", video_codec="h264", audio_codec="aac", width=1280, height=720, bitrate_kbps=1000, file_size_bytes=100, has_video=True, has_audio=True)]
+
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform: FakeAdapter())
+    response = client.post("/api/v1/bulk-downloads", json={"items": [
+        {"url": "https://youtu.be/video000001", "format_id": "mp4-720"},
+        {"url": "https://youtu.be/video000002", "format_id": "mp4-720"},
+    ]}, headers={"X-Awrlod-Client-Token": browser_token})
+    assert response.status_code == 202
+    store = JobStore(str(tmp_path / "jobs.sqlite3"), encryption_key)
+    claimed = store.claim_next("bulk-test-worker", now=time.time())
+    assert claimed is not None
+    assert claimed.platform == "__bulk__"
+    payload = json.loads(claimed.canonical_url)
+    assert len(payload) == 2
+    assert payload[0]["height"] == 720
+    assert len(claimed.quota_reservation_id.split(",")) == 2
+
+
+def test_bulk_download_rejects_duplicate_links(monkeypatch):
+    from app.adapters.registry import adapter_registry
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform: object())
+    response = client.post("/api/v1/bulk-downloads", json={"items": [
+        {"url": "https://youtu.be/video000001", "format_id": "a"},
+        {"url": "https://youtu.be/video000001", "format_id": "a"},
+    ]}, headers={"X-Awrlod-Client-Token": "browser-token-for-bulk-test-0001"})
+    assert response.status_code == 422
+    assert "duplicate" in response.json()["detail"].lower()
+
+
+def test_bulk_quota_reservations_roll_back_when_later_item_hits_limit(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from cryptography.fernet import Fernet
+    from app.adapters.base import MediaFormat, VideoMetadata
+    from app.adapters.registry import adapter_registry
+
+    monkeypatch.setenv("AWRLOD_JOB_OWNER_SECRET", "test-owner-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_JOB_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("AWRLOD_JOB_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-quota-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quotas.sqlite3"))
+
+    class FakeAdapter:
+        async def get_metadata(self, canonical_url):
+            return VideoMetadata(platform="youtube", source_id=canonical_url.rsplit("/", 1)[-1], title="Batch video", thumbnail_url=None, duration_seconds=60)
+        async def get_formats(self, canonical_url):
+            return [MediaFormat(format_id="f1", container="mp4", video_codec="h264", audio_codec="aac", width=1280, height=720, bitrate_kbps=1000, file_size_bytes=100, has_video=True, has_audio=True)]
+
+    class FakeQuota:
+        def __init__(self): self.calls = 0; self.released = []
+        def reserve_download(self, ip, video_hash, token):
+            self.calls += 1
+            if self.calls == 1: return SimpleNamespace(status="reserved", reservation_id="reservation-1")
+            return SimpleNamespace(status="limit_reached", reservation_id=None)
+        def release_download(self, reservation_id): self.released.append(reservation_id); return True
+
+    quota = FakeQuota()
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform: FakeAdapter())
+    monkeypatch.setattr("app.main.QuotaService.from_environment", lambda: quota)
+    response = client.post("/api/v1/bulk-downloads", json={"items": [
+        {"url": "https://youtu.be/video000001", "format_id": "f1"},
+        {"url": "https://youtu.be/video000002", "format_id": "f1"},
+    ]}, headers={"X-Awrlod-Client-Token": "browser-token-for-bulk-test-0001"})
+    assert response.status_code == 429
+    assert quota.released == ["reservation-1"]
+
+def test_page_view_endpoint_records_only_an_aggregate_counter(monkeypatch):
+    calls = []
+    monkeypatch.setattr("app.main._record_metric", lambda metric, *args, **kwargs: calls.append(metric))
+    response = client.post("/api/v1/metrics/page-view")
+    assert response.status_code == 204
+    assert calls == ["page_load"]

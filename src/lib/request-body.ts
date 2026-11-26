@@ -8,7 +8,7 @@ export async function parseJsonBody(request: Request): Promise<unknown> {
     if (!Number.isSafeInteger(parsedLength) || parsedLength < 0) {
       throw new InvalidJsonBodyError("Invalid Content-Length.");
     }
-    if (parsedLength > 16_384) {
+    if (parsedLength > 32_768) {
       throw new BodyTooLargeError("Request body is too large.");
     }
   }
@@ -22,7 +22,7 @@ export async function parseJsonBody(request: Request): Promise<unknown> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > 16_384) {
+    if (total > 32_768) {
       await reader.cancel();
       throw new BodyTooLargeError("Request body is too large.");
     }
