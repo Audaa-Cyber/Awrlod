@@ -25,6 +25,7 @@ from app.jobs import JobConfigurationError, JobStore
 from app.download_tokens import DownloadTokenError, issue_download_token, verify_download_token
 from app.quotas import QuotaConfigurationError, QuotaService
 from app.metrics import MetricsService
+from app.admin import router as admin_router
 from app.adapters.registry import adapter_registry
 from app.adapters.ytdlp import register_enabled_ytdlp_adapters
 from app.security import ApiHardeningMiddleware
@@ -51,6 +52,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
+app.include_router(admin_router)
 
 _default_origins = "http://localhost:3000,http://127.0.0.1:3000"
 _allowed_origins = [
