@@ -86,9 +86,8 @@ export default function Home() {
       <div className="page-content" id="top">
         <section className="hero" id="download" aria-labelledby="hero-title">
           <div className="hero-copy-block">
-            <span className="hero-pill"><span className="pill-dot" /> Fast. Free. No sign-up.</span>
             <h1 id="hero-title">Download Videos<br /><span>in Seconds.</span></h1>
-            <p className="hero-description">Paste a video link, choose its platform, and check what’s available. A simple way to get to the video options that matter, without creating an account.</p>
+            <p className="hero-description">Paste a video link, choose its platform, and check what’s available. </p>
           </div>
           <section className="download-tool" aria-label="Video link checker">
             <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
@@ -125,15 +124,15 @@ export default function Home() {
         </section>
 
         <section className="content-section" id="platforms">
-          <div className="section-heading"><div><span className="section-kicker">SUPPORTED PLATFORMS</span><h2>Links from the platforms you use.</h2></div><p>Awrlod recognizes links from these services. Download access is being enabled only where a permitted integration is available.</p></div>
+          <div className="section-heading"><div><span className="section-kicker">SUPPORTED PLATFORMS</span><h2>Links from the platforms you use.</h2></div><p></p></div>
           <div className="platform-list">
             {platforms.map((item, index) => <div className="platform-row" key={item.id}><span className="row-index">0{index + 1}</span><PlatformIcon platform={item} /><strong>{item.name}</strong><span className="platform-note">Link recognition available</span><span className="availability">Download integration not enabled</span></div>)}
           </div>
-          <p className="fine-print">A platform appearing here does not mean every public link can be downloaded. Availability depends on the platform’s rules, content access, and supported integration.</p>
+          <p className="fine-print"></p>
         </section>
 
         <section className="content-section" id="how-it-works">
-          <div className="section-heading"><div><span className="section-kicker">HOW IT WORKS</span><h2>Three steps. That’s it.</h2></div><p>No account setup or complicated workflow. Start with a link and see whether the source is supported.</p></div>
+          <div className="section-heading"><div><span className="section-kicker">HOW IT WORKS</span><h2>Three steps. That’s it.</h2></div><p></p></div>
           <div className="steps-grid">
             <article className="step"><span className="step-number">01</span><div><h3>Copy your video link</h3><p>Copy the URL from the video page or the platform’s share option.</p></div></article>
             <article className="step"><span className="step-number">02</span><div><h3>Choose the platform</h3><p>Select YouTube, TikTok, Instagram, Facebook, or X, then search the link.</p></div></article>
@@ -142,7 +141,7 @@ export default function Home() {
         </section>
 
         <section className="content-section" id="formats">
-          <div className="section-heading"><div><span className="section-kicker">FORMATS & QUALITY</span><h2>Choose from what’s really there.</h2></div><p>Quality labels should describe the media source, not a promise the file cannot keep.</p></div>
+          <div className="section-heading"><div><span className="section-kicker">FORMATS & QUALITY</span><h2>Choose from what’s really there.</h2></div><p></p></div>
           <div className="format-grid">
             <article className="format-item"><span className="format-label">VIDEO QUALITY</span><h3>Available resolutions</h3><p>Options should reflect the actual streams returned by the source. If a resolution is unavailable, it should not appear in the list.</p></article>
             <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Supported containers and audio options should be shown before you start. No misleading labels or artificial upscaling claims.</p></article>
@@ -152,12 +151,12 @@ export default function Home() {
 
         <section className="privacy-band" id="privacy">
           <div className="privacy-title"><span className="section-kicker">BUILT WITH PRIVACY IN MIND</span><h2>Your links aren’t a library.</h2></div>
-          <p>Awrlod is designed without user accounts or permanent download history. Media processing is intended to be temporary, with temporary files removed after delivery or expiry. Basic abuse-prevention limits may still apply.</p>
-          <ul><li><Check size={15} /> No sign-up or profile</li><li><Check size={15} /> No persistent download history</li><li><Check size={15} /> Temporary media storage only</li></ul>
+          <p></p>
+          <ul><li><Check size={15} /> No sign-up or profile</li><li><Check size={15} /> No persistent download history</li></ul>
         </section>
 
         <section className="content-section faq-section" id="faq">
-          <div className="section-heading"><div><span className="section-kicker">FREQUENTLY ASKED QUESTIONS</span><h2>Good to know.</h2></div><p>Short answers about using Awrlod, supported platforms, video quality, and privacy.</p></div>
+          <div className="section-heading"><div><span className="section-kicker">FREQUENTLY ASKED QUESTIONS</span><h2>Good to know.</h2></div><p></p></div>
           <div className="faq-list">
             <details><summary>What is Awrlod?</summary><p>Awrlod is a web-based video link tool. It is designed to recognize supported video URLs and, when permitted integrations are available, present real media details and download options.</p></details>
             <details><summary>How do I use Awrlod to check a video link?</summary><p>Paste the video URL, choose the platform that hosts it, and select Search. Awrlod checks whether the link belongs to a recognized source. Download options will appear only when that source has an active, permitted integration.</p></details>
