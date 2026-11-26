@@ -14,7 +14,7 @@ export default function PrivacyPolicyPage() {
       <p>This policy applies to the Awrlod website and its related API services (the “Service”). It describes the current intended behavior of the application. Hosting providers, infrastructure providers, and third-party video platforms may separately process information under their own policies.</p>
       <h2>2. Information we process</h2>
       <ul>
-        <li><strong>Video links you submit.</strong> A submitted link is sent to Awrlod’s server to validate the URL and, where an authorized platform integration is enabled, request video metadata and available formats. For a download job, the source URL is encrypted in the job store while the job is pending or processing.</li>
+        <li><strong>Video links you submit.</strong> A submitted link is sent to Awrlod’s server to validate the URL and, where an authorized platform integration is enabled, request video metadata and available formats. For a download job, the source URL is encrypted in the job store while the job record is retained, including after completion until its expiry and cleanup.</li>
         <li><strong>Temporary session token.</strong> The site may set a random, HTTP-only, same-site cookie named <code>awrlod_client</code>. It helps associate quota usage and download jobs with the same browser session. It is not an account or a cross-site advertising identifier.</li>
         <li><strong>Network information.</strong> The service processes the connecting IP address to enforce abuse controls and daily limits. Quota databases store keyed, HMAC-derived identifiers rather than raw IP addresses or browser tokens.</li>
         <li><strong>Operational aggregates.</strong> Awrlod records daily totals such as page views, successful and failed searches, successful and failed downloads, platform usage, and processing time. The aggregate metrics database is designed not to store individual event rows, submitted URLs, IP addresses, browser tokens, job IDs, or provider video IDs.</li>
@@ -27,7 +27,7 @@ export default function PrivacyPolicyPage() {
       <h2>5. Retention and deletion</h2>
       <ul>
         <li>Temporary media files are intended to be removed after delivery or when the associated job expires. Failed or abandoned jobs are subject to expiry and cleanup.</li>
-        <li>Encrypted source references and job state are retained only for the operational lifetime of a download job and its configured expiry/cleanup period.</li>
+        <li>Encrypted source references and job state are retained for the job’s operational lifetime and until its configured expiry/cleanup period. A completed job record may remain briefly after its file has been delivered.</li>
         <li>Quota identifiers and daily quota counters are automatically purged after the short retention window used for quota enforcement (currently seven days).</li>
         <li>Anonymous daily aggregate metrics are retained for up to 90 days.</li>
         <li>Session cookies remain in the browser until the browser session ends or the user clears them.</li>
