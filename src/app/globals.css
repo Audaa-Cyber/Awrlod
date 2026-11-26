@@ -740,3 +740,12 @@
 
 /* Keep the marquee moving while hovered; reduced-motion preference still wins. */
 .hero-platforms:hover .hero-platform-track{animation-play-state:running}
+
+
+.download-job-status-wrap{display:grid;gap:9px;margin-top:9px}
+.download-job-status-wrap .download-job-status{margin-top:0}
+.download-progress-track{position:relative;overflow:hidden;width:100%;height:4px;border-radius:999px;background:var(--line)}
+.download-progress-track>span{display:block;height:100%;border-radius:inherit;background:var(--text);transition:width .25s ease}
+.download-progress-track.is-indeterminate>span{width:34%!important;animation:download-progress-indeterminate 1.35s ease-in-out infinite}
+@keyframes download-progress-indeterminate{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
+@media(prefers-reduced-motion:reduce){.download-progress-track.is-indeterminate>span{animation:none;width:100%!important;opacity:.35}}
