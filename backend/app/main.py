@@ -4,6 +4,7 @@ The API validates links and delegates metadata discovery only to explicitly
 registered, reviewed platform adapters. No adapter is enabled by default.
 """
 import asyncio
+import ipaddress
 import os
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -45,6 +46,35 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+
+def resolve_client_ip(request: Request) -> str:
+    """Use forwarded client IP only when the direct peer is explicitly trusted."""
+    peer = request.client.host if request.client else ""
+    try:
+        peer_ip = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+
+    trusted_proxies: set[str] = set()
+    for value in os.getenv("AWRLOD_TRUSTED_PROXY_IPS", "").split(","):
+        candidate = value.strip()
+        if not candidate:
+            continue
+        try:
+            trusted_proxies.add(str(ipaddress.ip_address(candidate)))
+        except ValueError:
+            continue
+
+    if str(peer_ip) not in trusted_proxies:
+        return str(peer_ip)
+
+    forwarded = request.headers.get("x-forwarded-for", "")
+    first_hop = forwarded.split(",", 1)[0].strip()
+    try:
+        return str(ipaddress.ip_address(first_hop))
+    except ValueError:
+        return str(peer_ip)
 
 
 @app.get("/api/v1/health")
@@ -110,7 +140,7 @@ async def search_video(request: InspectRequest, http_request: Request, response:
 
     try:
         quota_service = QuotaService.from_environment()
-        peer_ip = http_request.client.host if http_request.client else ""
+        peer_ip = resolve_client_ip(http_request)
         browser_token = http_request.headers.get("x-awrlod-client-token")
         quota_result = await asyncio.to_thread(
             quota_service.consume_search, peer_ip, browser_token
