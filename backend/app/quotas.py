@@ -1,19 +1,19 @@
 """Privacy-preserving daily quotas and download reservations.
 
 Only HMAC-derived identifiers are persisted. Raw IP addresses, browser tokens,
-video IDs, and submitted URLs are never written to the quota database.
+provider video IDs, and submitted URLs are never written to this database.
 SQLite is a single-node implementation; use a shared transactional datastore
 before running multiple API replicas.
 """
 from __future__ import annotations
 
 import hashlib
-from contextlib import closing
 import hmac
 import os
 import re
 import sqlite3
 import uuid
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -119,7 +119,7 @@ class QuotaService:
         return datetime.now(timezone.utc).date().isoformat()
 
     def _digest(self, purpose: str, value: str) -> str:
-        message = f"{purpose}\0{value}".encode("utf-8")
+        message = f"{purpose}\\0{value}".encode("utf-8")
         return hmac.new(self._secret, message, hashlib.sha256).hexdigest()
 
     def _identity_hash(self, ip_address: str, browser_token: str | None) -> str:
@@ -128,40 +128,63 @@ class QuotaService:
         if browser_token is not None and not _TOKEN_PATTERN.fullmatch(browser_token):
             raise ValueError("Invalid browser token.")
         return self._digest(
-            "quota-identity-v1", f"{ip_address}\0{browser_token or ''}"
+            "quota-identity-v1", f"{ip_address}\\0{browser_token or ''}"
         )
+
+    def _network_hash(self, ip_address: str) -> str:
+        if not ip_address or len(ip_address) > 128:
+            raise ValueError("A valid client IP address is required.")
+        return self._digest("network-identity-v1", ip_address)
 
     @staticmethod
     def _purge_old_days(db: sqlite3.Connection, day: str) -> None:
+        # Table names are fixed constants, not user input.
         for table in (
             "search_usage",
             "download_usage",
             "network_search_usage",
             "network_download_usage",
         ):
-            db.execute(f"DELETE FROM {table} WHERE quota_day < date(?, '-7 day')", (day,))
+            db.execute(
+                f"DELETE FROM {table} WHERE quota_day < date(?, '-7 day')",
+                (day,),
+            )
 
     def consume_search(
-        self, ip_address: str, browser_token: str | None = None, *, quota_day: str | None = None
+        self,
+        ip_address: str,
+        browser_token: str | None = None,
+        *,
+        quota_day: str | None = None,
     ) -> SearchQuotaResult:
         identity = self._identity_hash(ip_address, browser_token)
+        network = self._network_hash(ip_address)
         day = quota_day or self._today()
-        with self._connect() as db:
+
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             self._purge_old_days(db, day)
-            row = db.execute(
+
+            identity_row = db.execute(
                 "SELECT used FROM search_usage WHERE identity_hash=? AND quota_day=?",
                 (identity, day),
             ).fetchone()
-            used = int(row["used"]) if row else 0
             network_row = db.execute(
                 "SELECT used FROM network_search_usage WHERE network_hash=? AND quota_day=?",
                 (network, day),
             ).fetchone()
+            identity_used = int(identity_row["used"]) if identity_row else 0
             network_used = int(network_row["used"]) if network_row else 0
-            if used >= self.SEARCH_LIMIT or network_used >= self.IP_SEARCH_AGGREGATE_LIMIT:
+
+            if (
+                identity_used >= self.SEARCH_LIMIT
+                or network_used >= self.IP_SEARCH_AGGREGATE_LIMIT
+            ):
                 db.commit()
-                return SearchQuotaResult(False, used, self.SEARCH_LIMIT, 0)
+                return SearchQuotaResult(
+                    False, identity_used, self.SEARCH_LIMIT, 0
+                )
+
             db.execute(
                 """
                 INSERT INTO search_usage(identity_hash, quota_day, used)
@@ -181,27 +204,32 @@ class QuotaService:
                 (network, day),
             )
             db.commit()
-            used += 1
-            return SearchQuotaResult(True, used, self.SEARCH_LIMIT, self.SEARCH_LIMIT - used)
+            identity_used += 1
+            return SearchQuotaResult(
+                True,
+                identity_used,
+                self.SEARCH_LIMIT,
+                self.SEARCH_LIMIT - identity_used,
+            )
 
     @staticmethod
     def _download_count(
         db: sqlite3.Connection,
-        identity: str,
+        key_hash: str,
         day: str,
         now: float,
         *,
         network_scope: bool = False,
     ) -> int:
         table = "network_download_usage" if network_scope else "download_usage"
-        key = "network_hash" if network_scope else "identity_hash"
+        key_column = "network_hash" if network_scope else "identity_hash"
         row = db.execute(
             f"""
             SELECT COUNT(*) AS used FROM {table}
-            WHERE {key}=? AND quota_day=?
+            WHERE {key_column}=? AND quota_day=?
               AND (state='completed' OR (state='reserved' AND expires_at > ?))
             """,
-            (identity, day, now),
+            (key_hash, day, now),
         ).fetchone()
         return int(row["used"])
 
@@ -216,18 +244,24 @@ class QuotaService:
     ) -> DownloadReservation:
         if not video_id or len(video_id) > 256:
             raise ValueError("A valid provider video ID is required.")
+
         identity = self._identity_hash(ip_address, browser_token)
         network = self._network_hash(ip_address)
         video_hash = self._digest("video-id-v1", video_id)
         day = quota_day or self._today()
-        now = now_epoch if now_epoch is not None else datetime.now(timezone.utc).timestamp()
+        now = (
+            now_epoch
+            if now_epoch is not None
+            else datetime.now(timezone.utc).timestamp()
+        )
         reservation_id = str(uuid.uuid4())
         expires_at = now + self.RESERVATION_TTL_SECONDS
 
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             self._purge_old_days(db, day)
-            existing = db.execute(
+
+            identity_existing = db.execute(
                 """
                 SELECT state, expires_at FROM download_usage
                 WHERE identity_hash=? AND quota_day=? AND video_hash=?
@@ -241,17 +275,27 @@ class QuotaService:
                 """,
                 (network, day, video_hash),
             ).fetchone()
-            if any(row and row["state"] == "completed" for row in (existing, network_existing)):
+
+            existing_rows = (identity_existing, network_existing)
+            if any(row and row["state"] == "completed" for row in existing_rows):
                 used = self._download_count(db, identity, day, now)
                 db.commit()
-                return DownloadReservation("already_downloaded", None, used, self.UNIQUE_DOWNLOAD_LIMIT)
+                return DownloadReservation(
+                    "already_downloaded", None, used, self.UNIQUE_DOWNLOAD_LIMIT
+                )
+
             if any(
-                row and row["state"] == "reserved" and row["expires_at"] and row["expires_at"] > now
-                for row in (existing, network_existing)
+                row
+                and row["state"] == "reserved"
+                and row["expires_at"]
+                and row["expires_at"] > now
+                for row in existing_rows
             ):
                 used = self._download_count(db, identity, day, now)
                 db.commit()
-                return DownloadReservation("in_progress", None, used, self.UNIQUE_DOWNLOAD_LIMIT)
+                return DownloadReservation(
+                    "in_progress", None, used, self.UNIQUE_DOWNLOAD_LIMIT
+                )
 
             db.execute(
                 "DELETE FROM download_usage WHERE identity_hash=? AND quota_day=? AND video_hash=?",
@@ -261,11 +305,22 @@ class QuotaService:
                 "DELETE FROM network_download_usage WHERE network_hash=? AND quota_day=? AND video_hash=?",
                 (network, day, video_hash),
             )
-            used = self._download_count(db, identity, day, now)
-            network_used = self._download_count(db, network, day, now, network_scope=True)
-            if used >= self.UNIQUE_DOWNLOAD_LIMIT or network_used >= self.IP_UNIQUE_DOWNLOAD_AGGREGATE_LIMIT:
+
+            identity_used = self._download_count(db, identity, day, now)
+            network_used = self._download_count(
+                db, network, day, now, network_scope=True
+            )
+            if (
+                identity_used >= self.UNIQUE_DOWNLOAD_LIMIT
+                or network_used >= self.IP_UNIQUE_DOWNLOAD_AGGREGATE_LIMIT
+            ):
                 db.commit()
-                return DownloadReservation("limit_reached", None, used, self.UNIQUE_DOWNLOAD_LIMIT)
+                return DownloadReservation(
+                    "limit_reached",
+                    None,
+                    identity_used,
+                    self.UNIQUE_DOWNLOAD_LIMIT,
+                )
 
             db.execute(
                 """
@@ -286,10 +341,16 @@ class QuotaService:
                 (network, day, video_hash, reservation_id, expires_at),
             )
             db.commit()
-            return DownloadReservation("reserved", reservation_id, used + 1, self.UNIQUE_DOWNLOAD_LIMIT)
+            return DownloadReservation(
+                "reserved",
+                reservation_id,
+                identity_used + 1,
+                self.UNIQUE_DOWNLOAD_LIMIT,
+            )
 
     def complete_download(self, reservation_id: str) -> bool:
-        with self._connect() as db:
+        now = datetime.now(timezone.utc).timestamp()
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             cursor = db.execute(
                 """
@@ -297,7 +358,7 @@ class QuotaService:
                 SET state='completed', expires_at=NULL
                 WHERE reservation_id=? AND state='reserved' AND expires_at > ?
                 """,
-                (reservation_id, datetime.now(timezone.utc).timestamp()),
+                (reservation_id, now),
             )
             if cursor.rowcount == 1:
                 db.execute(
@@ -312,7 +373,7 @@ class QuotaService:
             return cursor.rowcount == 1
 
     def release_download(self, reservation_id: str) -> bool:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             cursor = db.execute(
                 "DELETE FROM download_usage WHERE reservation_id=? AND state='reserved'",
