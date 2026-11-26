@@ -19,10 +19,9 @@ import httpx
 
 from app.adapters.registry import adapter_registry
 from app.adapters.ytdlp import register_enabled_ytdlp_adapters
-from app.jobs import JobStore
+from app.jobs import JobStore, backend_data_path
 from app.quotas import QuotaService
 from app.metrics import MetricsService
-from app.paths import backend_data_path
 
 logging.basicConfig(level=os.getenv("AWRLOD_LOG_LEVEL", "INFO").upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("awrlod.worker")
