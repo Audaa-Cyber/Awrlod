@@ -318,6 +318,8 @@ class YtDlpAdapter(PlatformAdapter):
                 env=environment,
                 start_new_session=(os.name != "nt"),
             )
+            stderr_chunks: list[bytes] = []
+
             async def read_progress() -> None:
                 if process is None or process.stderr is None:
                     return
@@ -325,6 +327,7 @@ class YtDlpAdapter(PlatformAdapter):
                     line = await process.stderr.readline()
                     if not line:
                         return
+                    stderr_chunks.append(line)
                     match = re.search(rb"AW_PROGRESS:([0-9]+(?:\.[0-9]+)?)", line)
                     if match and progress_callback is not None:
                         percent = max(0, min(99, int(float(match.group(1)))))
@@ -334,7 +337,7 @@ class YtDlpAdapter(PlatformAdapter):
                 await asyncio.wait_for(
                     asyncio.gather(read_progress(), process.wait()), timeout=max_seconds
                 )
-                stderr = b""
+                stderr = b"".join(stderr_chunks)
             except TimeoutError as exc:
                 if os.name != "nt":
                     try:
