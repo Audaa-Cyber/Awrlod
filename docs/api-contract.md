@@ -86,5 +86,5 @@ The response contains only values returned by the adapter. Awrlod must not synth
 - Do not add URL values to analytics or persistent storage.
 - Adapters may use only reviewed provider APIs and documented permissions.
 - Before enabling outbound requests, enforce connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, egress restrictions, strict timeouts, and response-size limits.
-- Search consumes one of 20 daily searches after a permitted adapter is found. The counter is keyed by an HMAC digest of the direct peer IP and optional random browser token.
+- Search consumes one of 20 daily searches per browser session after a permitted adapter is found, with a 100-search aggregate ceiling per IP. Counters are keyed by HMAC digests, not raw IPs or browser tokens. Downloads are reserved at 10 unique videos per browser session and 50 per IP per UTC day.
 - Search does not reserve download quota and does not create a download job. Download reservations are provided by the quota service for the future download-job endpoint.
