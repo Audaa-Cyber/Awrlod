@@ -18,6 +18,7 @@ export default function SitemapPage() {
       <li><Link href="/facebook-video-downloader">Facebook video downloader</Link></li>
       <li><Link href="/x-video-downloader">X video downloader</Link></li>
     </ul>
+    <h2>Video guides</h2><ul><li><Link href="/guides">All video guides</Link></li><li><Link href="/guides/video-formats-and-quality">Video formats and quality explained</Link></li><li><Link href="/guides/why-video-links-fail">Why a video link may not work</Link></li><li><Link href="/guides/how-video-link-processing-works">How video link processing works</Link></li></ul>
     <h2>Company and support</h2><ul><li><Link href="/about">About Awrlod</Link></li><li><Link href="/support">Help and support</Link></li></ul>
     <h2>Legal</h2><ul><li><Link href="/privacy">Privacy policy</Link></li><li><Link href="/terms">Terms of service</Link></li></ul>
   </LegalPage>;
