@@ -110,3 +110,15 @@ def test_bulk_job_rejects_more_than_eight_items(tmp_path):
     claimed = SimpleNamespace(id="bulk-job", attempts=1, canonical_url=json.dumps([{}] * 9))
     with pytest.raises(ValueError, match="bulk_job_item_count_invalid"):
         asyncio.run(_process_bulk_job(claimed, None, "worker", tmp_path / "bulk.part", 1024, 30))
+
+
+def test_bulk_job_rejects_invalid_total_size_limit(monkeypatch, tmp_path):
+    import asyncio
+    import json
+    from types import SimpleNamespace
+    from app.worker import _process_bulk_job
+    monkeypatch.setenv("AWRLOD_MAX_BULK_DOWNLOAD_BYTES", "1")
+    payload = [{"url": "https://example.test/a", "platform": "x", "format_id": "f1"}, {"url": "https://example.test/b", "platform": "x", "format_id": "f2"}]
+    claimed = SimpleNamespace(id="bulk-job", attempts=1, canonical_url=json.dumps(payload))
+    with pytest.raises(ValueError, match="bulk_limits_invalid"):
+        asyncio.run(_process_bulk_job(claimed, None, "worker", tmp_path / "bulk.part", 1024, 30))
