@@ -42,10 +42,10 @@ python -m pytest backend/tests -q
 
 ## Daily quotas
 
-- Metadata searches are limited to 20 per network/browser identity per UTC day.
+- Metadata searches are limited to 20 per browser identity per UTC day, with a 100-search aggregate ceiling per IP.
 - The quota identity is HMAC-derived from the direct peer IP and optional `X-Awrlod-Client-Token` browser token.
 - The token must be a random URL-safe value between 16 and 128 characters. Do not use a fingerprint.
-- The SQLite ledger stores only HMAC digests, never raw IP addresses, browser tokens, URLs, or provider video IDs.
+- Downloads are limited to 10 unique videos per browser identity per UTC day, with a 50-video aggregate ceiling per IP. A completed video is deduplicated across browser sessions sharing the same IP.\n- The SQLite ledger stores only HMAC digests, never raw IP addresses, browser tokens, URLs, or provider video IDs.
 - SQLite is single-node only. Production multi-replica deployment requires a shared transactional quota store and a persistent private volume.
 - The API trusts X-Forwarded-For only when the direct peer IP exactly matches AWRLOD_TRUSTED_PROXY_IPS. Configure only proxies that overwrite this header; never add arbitrary clients or use a wildcard.
 
