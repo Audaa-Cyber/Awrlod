@@ -206,12 +206,21 @@ class YtDlpAdapter(PlatformAdapter):
             audio_id: str | None = None
             audio_codec = video.get("acodec")
             audio_size = None
+            selected_audio = None
             if audio_codec in (None, "none"):
                 if best_audio is None or not ffmpeg_available:
                     continue
-                audio_id = best_audio["format_id"]
-                audio_codec = best_audio.get("acodec")
-                audio_size = _number(best_audio.get("filesize")) or _number(best_audio.get("filesize_approx"))
+                compatible_audio = [
+                    item for item in audio_formats
+                    if _mp4_compatible(video.get("vcodec"), item.get("acodec"))
+                ]
+                selected_audio = max(
+                    compatible_audio or audio_formats,
+                    key=lambda item: float(item.get("abr") or item.get("tbr") or 0),
+                )
+                audio_id = selected_audio["format_id"]
+                audio_codec = selected_audio.get("acodec")
+                audio_size = _number(selected_audio.get("filesize")) or _number(selected_audio.get("filesize_approx"))
             height = _number(video.get("height"))
             width = _number(video.get("width"))
             ext = str(video.get("ext") or "mkv").lower()
@@ -247,8 +256,8 @@ class YtDlpAdapter(PlatformAdapter):
                 has_audio=True,
             )
             score = float(video.get("tbr") or video.get("vbr") or 0)
-            if audio_id:
-                score += float(best_audio.get("abr") or best_audio.get("tbr") or 0)
+            if audio_id and selected_audio:
+                score += float(selected_audio.get("abr") or selected_audio.get("tbr") or 0)
             key = (height, output_container)
             current = selected.get(key)
             if current is None or score > current[3]:
