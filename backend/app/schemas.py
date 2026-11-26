@@ -1,5 +1,5 @@
 """API request and response schemas."""
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 
 class InspectRequest(BaseModel):
@@ -22,3 +22,30 @@ class InspectResponse(BaseModel):
     platform_name: str
     integration_status: str
     message: str
+
+
+class MediaFormatResponse(BaseModel):
+    format_id: str = Field(min_length=1, max_length=128)
+    container: str = Field(min_length=1, max_length=32)
+    video_codec: str | None = None
+    audio_codec: str | None = None
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
+    bitrate_kbps: int | None = Field(default=None, gt=0)
+    file_size_bytes: int | None = Field(default=None, gt=0)
+    has_video: bool
+    has_audio: bool
+
+
+class VideoMetadataResponse(BaseModel):
+    platform: str
+    source_id: str = Field(min_length=1, max_length=256)
+    title: str = Field(min_length=1, max_length=1000)
+    thumbnail_url: HttpUrl | None = None
+    duration_seconds: int | None = Field(default=None, ge=0)
+    creator_name: str | None = Field(default=None, max_length=256)
+
+
+class SearchResponse(BaseModel):
+    metadata: VideoMetadataResponse
+    formats: list[MediaFormatResponse]
