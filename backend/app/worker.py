@@ -147,7 +147,15 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
                     await asyncio.to_thread(store.update_progress, claimed.id, worker_id, aggregate, now=time.time())
                 return item_target, filename, size
 
-        results = await asyncio.gather(*(download_item(index, item) for index, item in enumerate(items)))
+        tasks = [asyncio.create_task(download_item(index, item)) for index, item in enumerate(items)]
+        try:
+            results = await asyncio.gather(*tasks)
+        except Exception:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
         total_bytes = sum(size for _path, _name, size in results)
         if total_bytes > max_total:
             raise ValueError("bulk_file_too_large")
