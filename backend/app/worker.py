@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import logging
 import zipfile
 import os
 import re
@@ -21,6 +22,8 @@ from app.adapters.ytdlp import register_enabled_ytdlp_adapters
 from app.jobs import JobStore
 from app.quotas import QuotaService
 from app.metrics import MetricsService
+
+logger = logging.getLogger("awrlod.worker")
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 register_enabled_ytdlp_adapters()
@@ -207,6 +210,7 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
     if claimed is None:
         return False
     processing_started = time.monotonic()
+    logger.info("Claimed download job %s for platform %s (attempt %s)", claimed.id, claimed.platform, claimed.attempts)
     temp_root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
     temp_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name != "nt":
@@ -248,6 +252,7 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
             os.chmod(final_path, 0o600)
         completed = store.complete(claimed.id, worker_id, file_path=str(final_path), file_name=filename, content_type=content_type, file_size_bytes=size, now=time.time())
         if completed:
+            logger.info("Completed download job %s in %.1fs (%s bytes)", claimed.id, time.monotonic() - processing_started, size)
             try:
                 for reservation_id in claimed.quota_reservation_id.split(","):
                     if reservation_id:
@@ -278,6 +283,8 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
             final_path.unlink(missing_ok=True)
             store.fail(claimed.id, worker_id, "lease_lost", now=time.time())
     except Exception as exc:
+        safe_code = str(exc) if isinstance(exc, ValueError) else "worker_processing_failed"
+        logger.error("Download job %s failed: %s", claimed.id, safe_code)
         target.unlink(missing_ok=True)
         final_path.unlink(missing_ok=True)
         code = str(exc) if isinstance(exc, ValueError) else "worker_processing_failed"
@@ -352,6 +359,7 @@ async def run_worker() -> None:
     store = JobStore.from_environment()
     quota_service = QuotaService.from_environment()
     worker_id = os.getenv("AWRLOD_WORKER_ID", f"worker-{os.getpid()}")
+    logger.info("Awrlod download worker started (%s); database=%s", worker_id, store.database_path)
     poll_seconds = float(os.getenv("AWRLOD_WORKER_POLL_SECONDS", "2"))
     last_cleanup = 0.0
     last_heartbeat = 0.0
@@ -364,7 +372,8 @@ async def run_worker() -> None:
             last_cleanup = time.time()
         try:
             did_work = await process_one(store, worker_id, quota_service)
-        except Exception:
+        except Exception as exc:
+            logger.error("Worker loop error: %s", type(exc).__name__)
             did_work = False
         if not did_work:
             await asyncio.sleep(poll_seconds)
