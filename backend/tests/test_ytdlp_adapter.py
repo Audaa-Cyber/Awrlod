@@ -70,6 +70,25 @@ def test_formats_hide_split_streams_without_ffmpeg(monkeypatch):
     assert [item.height for item, _, _ in formats] == [720]
 
 
+def test_formats_prefer_mp4_and_keep_mkv_as_fallback(monkeypatch):
+    monkeypatch.setattr("app.adapters.ytdlp._ffmpeg_binary", lambda: "/usr/bin/ffmpeg")
+    info = sample_info()
+    info["formats"].extend([
+        {
+            "format_id": "248", "ext": "webm", "vcodec": "vp9",
+            "acodec": "none", "height": 1080, "width": 1920,
+            "tbr": 3500, "filesize": 900,
+        },
+        {
+            "format_id": "251", "ext": "webm", "vcodec": "none",
+            "acodec": "opus", "abr": 160, "filesize": 180,
+        },
+    ])
+    formats = YtDlpAdapter._build_formats(info)
+    assert formats[0][0].container == "mp4"
+    assert any(item.height == 1080 and item.container == "mkv" for item, _, _ in formats)
+
+
 def test_extractor_is_bound_to_configured_platform(monkeypatch):
     adapter = YtDlpAdapter("youtube")
 
