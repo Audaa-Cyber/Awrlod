@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { siFacebook, siInstagram, siTiktok, siX, siYoutube } from "simple-icons";
-import { Check, ChevronDown, Clipboard, Link2, LockKeyhole, Menu, Moon, Search, Sun, Zap, X as CloseIcon } from "lucide-react";
+import { Check, ChevronDown, Clipboard, Download, Link2, LockKeyhole, Menu, Moon, Search, Sun, Zap, X as CloseIcon } from "lucide-react";
 
 type PlatformId = "youtube" | "tiktok" | "instagram" | "facebook" | "x";
 type Theme = "dark" | "light";
@@ -18,6 +18,15 @@ type SearchFormat = {
   file_size_bytes: number | null;
   has_video: boolean;
   has_audio: boolean;
+};
+type DownloadJobPayload = {
+  job_id: string;
+  status: "queued" | "processing" | "completed" | "failed" | "expired";
+  download_url?: string | null;
+  file_name?: string | null;
+  file_size_bytes?: number | null;
+  error_code?: string | null;
+  detail?: string;
 };
 type SearchPayload = {
   metadata: {
@@ -76,12 +85,39 @@ export default function Home() {
   const [detected, setDetected] = useState<PlatformId | null>(null);
   const [apiMessage, setApiMessage] = useState("");
   const [searchData, setSearchData] = useState<SearchPayload | null>(null);
+  const [selectedFormatId, setSelectedFormatId] = useState<string | null>(null);
+  const [downloadJob, setDownloadJob] = useState<DownloadJobPayload | null>(null);
+  const [downloadError, setDownloadError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const light = theme === "light";
   const detectedPlatform = platforms.find((item) => item.id === detected);
   const selectedPlatform = platforms.find((item) => item.id === platform)!;
 
-  function resetResult() { setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null); }
+  function resetResult() {
+    setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null);
+    setSelectedFormatId(null); setDownloadJob(null); setDownloadError("");
+  }
+
+  useEffect(() => {
+    if (!downloadJob || downloadJob.status === "completed" || downloadJob.status === "failed" || downloadJob.status === "expired") return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const response = await fetch("/api/jobs/" + encodeURIComponent(downloadJob.job_id), { cache: "no-store" });
+        const payload = (await response.json()) as DownloadJobPayload;
+        if (!response.ok) {
+          if (active) setDownloadError(payload.detail || "Could not check download progress.");
+          return;
+        }
+        if (active) setDownloadJob(payload);
+      } catch {
+        if (active) setDownloadError("Connection interrupted while checking download progress.");
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [downloadJob?.job_id, downloadJob?.status]);
   async function searchLink() {
     const value = url.trim();
     if (!value) { setResult("invalid"); setApiMessage("Paste a video link before searching."); return; }
@@ -123,6 +159,9 @@ export default function Home() {
           return;
         }
         setSearchData(searchPayload);
+        setSelectedFormatId(searchPayload.formats[0]?.format_id || null);
+        setDownloadJob(null);
+        setDownloadError("");
         setResult("ready");
         return;
       }
@@ -136,6 +175,30 @@ export default function Home() {
       );
     }
   }
+  async function startDownload() {
+    if (!selectedFormatId || !searchData) {
+      setDownloadError("Choose an available format first.");
+      return;
+    }
+    setDownloadError("");
+    setDownloadJob(null);
+    try {
+      const response = await fetch("/api/downloads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: url.trim(), format_id: selectedFormatId }),
+      });
+      const payload = (await response.json()) as DownloadJobPayload;
+      if (!response.ok) {
+        setDownloadError(payload.detail || "Could not create the download job.");
+        return;
+      }
+      setDownloadJob(payload);
+    } catch {
+      setDownloadError("The download service could not be reached.");
+    }
+  }
+
   async function pasteLink() {
     try {
       const value = await navigator.clipboard.readText();
@@ -219,13 +282,27 @@ export default function Home() {
                   <strong>{searchData.metadata.title}</strong>
                   <span>{searchData.metadata.creator_name || "Creator unavailable"} · {formatDuration(searchData.metadata.duration_seconds)}</span>
                   <div className="search-format-list">
-                    {searchData.formats.map((item) => <div className="search-format-item" key={item.format_id}>
+                    {searchData.formats.map((item) => <button
+                      className={"search-format-item search-format-button " + (selectedFormatId === item.format_id ? "is-selected" : "")}
+                      type="button"
+                      key={item.format_id}
+                      onClick={() => { setSelectedFormatId(item.format_id); setDownloadError(""); }}
+                      aria-pressed={selectedFormatId === item.format_id}
+                    >
                       <strong>{item.has_video && item.height ? item.height + "p" : item.has_video ? "Video" : "Audio"}</strong>
                       <span>{item.container.toUpperCase()} · {item.has_audio ? "Audio included" : "Video only"} · {formatFileSize(item.file_size_bytes)}</span>
-                    </div>)}
+                    </button>)}
                     {searchData.formats.length === 0 && <span>No formats are currently available from this source.</span>}
                   </div>
-                  <span className="search-result-note">Download delivery is not enabled yet.</span>
+                  <button className="download-action-button" type="button" onClick={() => void startDownload()} disabled={!selectedFormatId || (!!downloadJob && downloadJob.status !== "failed" && downloadJob.status !== "expired")}>Download selected format <Download size={15} /></button>
+                  {downloadJob && <div className="download-job-status" role="status" aria-live="polite">
+                    {downloadJob.status === "queued" && "Queued. Waiting for a worker…"}
+                    {downloadJob.status === "processing" && "Processing your video…"}
+                    {downloadJob.status === "completed" && downloadJob.download_url && <a href={downloadJob.download_url}>Download {downloadJob.file_name || "your video"} <Download size={14} /></a>}
+                    {downloadJob.status === "failed" && "The download could not be completed. " + (downloadJob.error_code || "")}
+                    {downloadJob.status === "expired" && "This download job has expired. Search again to create a new one."}
+                  </div>}
+                  {downloadError && <span className="search-result-note">{downloadError}</span>
                 </div>
               </div>}
             </div>
