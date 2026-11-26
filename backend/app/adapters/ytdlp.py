@@ -319,7 +319,8 @@ class YtDlpAdapter(PlatformAdapter):
                 env=environment,
                 start_new_session=(os.name != "nt"),
             )
-            stderr_chunks: list[bytes] = []
+            stderr_tail = bytearray()
+            stderr_limit = 256 * 1024
             expected_streams = {video_id}
             if audio_id:
                 expected_streams.add(audio_id)
@@ -332,7 +333,9 @@ class YtDlpAdapter(PlatformAdapter):
                     line = await process.stderr.readline()
                     if not line:
                         return
-                    stderr_chunks.append(line)
+                    stderr_tail.extend(line)
+                    if len(stderr_tail) > stderr_limit:
+                        del stderr_tail[:-stderr_limit]
                     match = re.search(rb"AW_PROGRESS:([A-Za-z0-9._-]+)\|([0-9]+)\|([0-9]+)", line)
                     if match and progress_callback is not None:
                         stream_id = match.group(1).decode("ascii", errors="ignore")
@@ -351,7 +354,7 @@ class YtDlpAdapter(PlatformAdapter):
                 await asyncio.wait_for(
                     asyncio.gather(read_progress(), process.wait()), timeout=max_seconds
                 )
-                stderr = b"".join(stderr_chunks)
+                stderr = bytes(stderr_tail)
             except TimeoutError as exc:
                 if os.name != "nt":
                     try:
