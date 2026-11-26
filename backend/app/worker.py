@@ -161,6 +161,19 @@ def cleanup_expired_files(store: JobStore, quota_service: QuotaService) -> int:
         except Exception:
             # The expired job remains in the database and cleanup will retry.
             continue
+
+    # Remove crash leftovers that were renamed before the job commit, or partial files
+    # belonging to terminal jobs. Never touch files for queued/processing/completed jobs.
+    active_ids = store.active_job_ids(now=time.time())
+    for candidate in root.iterdir():
+        if (
+            candidate.is_file()
+            and not candidate.is_symlink()
+            and candidate.suffix in {".part", ".media"}
+            and candidate.stem not in active_ids
+        ):
+            candidate.unlink(missing_ok=True)
+            removed += 1
     return removed
 
 
