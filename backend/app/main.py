@@ -107,20 +107,28 @@ async def search_video(request: InspectRequest) -> SearchResponse:
             detail="This platform does not have an enabled, permitted integration.",
         )
 
+    metadata_task = asyncio.create_task(adapter.get_metadata(canonical_url))
+    formats_task = asyncio.create_task(adapter.get_formats(canonical_url))
     try:
         metadata, formats = await asyncio.wait_for(
-            asyncio.gather(
-                adapter.get_metadata(canonical_url),
-                adapter.get_formats(canonical_url),
-            ),
+            asyncio.gather(metadata_task, formats_task),
             timeout=15,
         )
     except TimeoutError as exc:
+        # wait_for cancels the gather and its child tasks on timeout.
         raise HTTPException(
             status_code=504,
             detail="The platform integration took too long to respond.",
         ) from exc
     except Exception as exc:
+        # Stop the sibling operation if either provider call fails.
+        metadata_task.cancel()
+        formats_task.cancel()
+        await asyncio.gather(
+            metadata_task,
+            formats_task,
+            return_exceptions=True,
+        )
         # Do not return provider errors or submitted URLs to the client.
         raise HTTPException(
             status_code=502,
