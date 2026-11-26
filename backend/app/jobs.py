@@ -191,7 +191,7 @@ class JobStore:
         bounded = [max(0, min(100, int(value))) for value in values[:8]]
         with closing(self._connect()) as db:
             cursor = db.execute(
-                UPDATE download_jobs SET progress_percent=0, progress_items=?, updated_at=? 
+                "UPDATE download_jobs SET progress_percent=0, progress_items=?, updated_at=? "
                 "WHERE id=? AND status='processing' AND lease_owner=? AND lease_expires_at > ?",
                 (json.dumps(bounded, separators=(",", ":")), now, job_id, worker_id, now),
             )
