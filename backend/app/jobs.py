@@ -36,6 +36,7 @@ class DownloadJob:
     download_token_expires_at: float | None = None
     progress_percent: int = 0
     progress_items: tuple[int, ...] = ()
+    selected_height: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +48,7 @@ class ClaimedJob:
     lease_owner: str
     attempts: int
     quota_reservation_id: str
+    selected_height: int | None
 
 
 class JobStore:
@@ -93,7 +95,8 @@ class JobStore:
                     error_code TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
                     expires_at REAL NOT NULL, download_token_expires_at REAL,
                     progress_percent INTEGER NOT NULL DEFAULT 0,
-                    progress_items TEXT NOT NULL DEFAULT '[]'
+                    progress_items TEXT NOT NULL DEFAULT '[]',
+                    selected_height INTEGER
                 );
                 CREATE INDEX IF NOT EXISTS idx_download_jobs_queue
                     ON download_jobs(status, lease_expires_at, created_at);
@@ -104,6 +107,8 @@ class JobStore:
                 db.execute("ALTER TABLE download_jobs ADD COLUMN progress_percent INTEGER NOT NULL DEFAULT 0")
             if "progress_items" not in columns:
                 db.execute("ALTER TABLE download_jobs ADD COLUMN progress_items TEXT NOT NULL DEFAULT '[]'")
+            if "selected_height" not in columns:
+                db.execute("ALTER TABLE download_jobs ADD COLUMN selected_height INTEGER")
 
     def _encrypt(self, value: str) -> bytes:
         return self._cipher.encrypt(value.encode("utf-8"))
@@ -116,16 +121,16 @@ class JobStore:
 
     def create(self, owner_hash: str, platform: str, format_id: str, canonical_url: str,
                quota_reservation_id: str, *, ttl_seconds: int = 3600,
-               max_attempts: int = 3, now: float) -> str:
+               max_attempts: int = 3, selected_height: int | None = None, now: float) -> str:
         job_id = str(uuid.uuid4())
         with closing(self._connect()) as db:
             db.execute(
                 """INSERT INTO download_jobs
                 (id, owner_hash, platform, format_id, encrypted_url, quota_reservation_id,
-                 status, max_attempts, created_at, updated_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)""",
+                 status, max_attempts, created_at, updated_at, expires_at, selected_height)
+                VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)""",
                 (job_id, owner_hash, platform, format_id, self._encrypt(canonical_url),
-                 quota_reservation_id, max_attempts, now, now, now + ttl_seconds),
+                 quota_reservation_id, max_attempts, now, now, now + ttl_seconds, selected_height),
             )
         return job_id
 
@@ -141,6 +146,7 @@ class JobStore:
             download_token_expires_at=row["download_token_expires_at"],
             progress_percent=int(row["progress_percent"] or 0),
             progress_items=tuple(int(value) for value in json.loads(row["progress_items"] or "[]")),
+            selected_height=row["selected_height"],
         )
 
     def get_owned(self, job_id: str, owner_hash: str) -> DownloadJob | None:
@@ -175,6 +181,7 @@ class JobStore:
                 canonical_url=self._decrypt(row["encrypted_url"]), lease_owner=worker_id,
                 attempts=int(row["attempts"]) + 1,
                 quota_reservation_id=row["quota_reservation_id"],
+                selected_height=row["selected_height"],
             )
 
     def update_progress(self, job_id: str, worker_id: str, percent: int, *, now: float) -> bool:
