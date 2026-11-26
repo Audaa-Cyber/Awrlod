@@ -326,7 +326,7 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
     import time
     from cryptography.fernet import Fernet
 
-    from app.adapters.base import MediaFormat
+    from app.adapters.base import MediaFormat, VideoMetadata
     from app.adapters.registry import adapter_registry
     from app.jobs import JobStore
 
@@ -344,6 +344,9 @@ def test_download_job_api_queues_tracks_and_delivers_completed_file(monkeypatch,
 
     class FakeAdapter:
         platform_id = "youtube"
+
+        async def get_metadata(self, canonical_url):
+            return VideoMetadata(platform="youtube", source_id="dQw4w9WgXcQ", title="Test video", thumbnail_url=None, duration_seconds=90)
 
         async def get_formats(self, canonical_url):
             return [MediaFormat(
@@ -390,7 +393,7 @@ def test_bulk_download_queues_one_job_and_reserves_each_video(monkeypatch, tmp_p
     import json
     import time
     from cryptography.fernet import Fernet
-    from app.adapters.base import MediaFormat
+    from app.adapters.base import MediaFormat, VideoMetadata
     from app.adapters.registry import adapter_registry
     from app.jobs import JobStore
 
@@ -403,6 +406,8 @@ def test_bulk_download_queues_one_job_and_reserves_each_video(monkeypatch, tmp_p
     monkeypatch.setenv("AWRLOD_JOB_DB_PATH", str(tmp_path / "jobs.sqlite3"))
 
     class FakeAdapter:
+        async def get_metadata(self, canonical_url):
+            return VideoMetadata(platform="youtube", source_id=canonical_url.rsplit("/", 1)[-1], title="Batch video", thumbnail_url=None, duration_seconds=60)
         async def get_formats(self, canonical_url):
             return [MediaFormat(format_id="mp4-720", container="mp4", video_codec="h264", audio_codec="aac", width=1280, height=720, bitrate_kbps=1000, file_size_bytes=100, has_video=True, has_audio=True)]
 
@@ -418,6 +423,7 @@ def test_bulk_download_queues_one_job_and_reserves_each_video(monkeypatch, tmp_p
     assert claimed.platform == "__bulk__"
     payload = json.loads(claimed.canonical_url)
     assert len(payload) == 2
+    assert payload[0]["height"] == 720
     assert len(claimed.quota_reservation_id.split(",")) == 2
 
 
@@ -435,7 +441,7 @@ def test_bulk_download_rejects_duplicate_links(monkeypatch):
 def test_bulk_quota_reservations_roll_back_when_later_item_hits_limit(monkeypatch, tmp_path):
     from types import SimpleNamespace
     from cryptography.fernet import Fernet
-    from app.adapters.base import MediaFormat
+    from app.adapters.base import MediaFormat, VideoMetadata
     from app.adapters.registry import adapter_registry
 
     monkeypatch.setenv("AWRLOD_JOB_OWNER_SECRET", "test-owner-secret-that-is-at-least-32-bytes")
@@ -445,6 +451,8 @@ def test_bulk_quota_reservations_roll_back_when_later_item_hits_limit(monkeypatc
     monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quotas.sqlite3"))
 
     class FakeAdapter:
+        async def get_metadata(self, canonical_url):
+            return VideoMetadata(platform="youtube", source_id=canonical_url.rsplit("/", 1)[-1], title="Batch video", thumbnail_url=None, duration_seconds=60)
         async def get_formats(self, canonical_url):
             return [MediaFormat(format_id="f1", container="mp4", video_codec="h264", audio_codec="aac", width=1280, height=720, bitrate_kbps=1000, file_size_bytes=100, has_video=True, has_audio=True)]
 
