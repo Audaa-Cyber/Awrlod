@@ -1,61 +1,67 @@
 # Awrlod — Architecture Design
 
-**Version:** 0.2  
-**Status:** Initial API slice implemented; media pipeline proposed
+**Version:** 0.3  
+**Status:** Initial API slice and adapter contracts implemented; media pipeline not implemented.
 
 ## 1. Architectural approach
 
-Start with a modular application and independently scalable background workers. Avoid premature microservices. Separate media processing from request-serving web processes because media workloads are resource-intensive and untrusted.
+Use a modular application with independently scalable background workers. Keep media workloads out of request-serving web processes. Treat all external URLs, provider responses, and media files as untrusted input.
 
 ## 2. Stack
 
 - Frontend: Next.js, React, TypeScript.
-- Styling: custom CSS design tokens with Tailwind base utilities.
-- Platform marks: official Simple Icons path data rendered as accessible inline SVG.
 - Backend API: Python and FastAPI.
-- Background jobs: Celery or equivalent, not yet implemented.
-- Queue and temporary coordination: Redis or Valkey, not yet implemented.
-- Persistent data: PostgreSQL for configuration and aggregate metrics, not yet implemented.
-- Media processing: FFmpeg in isolated workers, not yet implemented.
-- Media storage: temporary object storage with lifecycle expiry, not yet implemented.
+- Adapter contracts: asynchronous Python interfaces and explicit registry.
+- Background jobs: Redis-backed queue and workers, planned.
+- Persistent data: PostgreSQL, planned.
+- Media processing: FFmpeg in isolated workers, planned.
+- Media storage: private temporary object storage with lifecycle expiry, planned.
 
 ## 3. Components
 
 | Component | Responsibility | Status |
 |---|---|---|
-| Frontend | URL input, preview, format selection, user-facing states | Implemented |
-| API | Request coordination and business rules | Initial slice implemented |
-| URL validator | HTTPS, host allowlist, credential, port, and IP-literal checks | Initial slice implemented |
-| Platform registry | Explicit host recognition and availability state | Implemented; all integrations unavailable |
-| Platform adapters | Permitted platform-specific communication | Not implemented |
+| Frontend | URL input, preview, format selection, user-facing states | Implemented UI; not connected to a media pipeline |
+| API | Request validation and platform recognition | Initial slice implemented |
+| URL validator | HTTPS and explicit host checks | Initial network-free validation implemented |
+| Adapter contract | Typed metadata, format, and authorized asset interfaces | Implemented |
+| Adapter registry | Explicit registration of reviewed integrations | Implemented; empty by default |
+| Provider clients | Documented API/OAuth communication | Not implemented |
 | Quota service | Search and unique-download limits | Not implemented |
-| Job queue | Background processing coordination | Not implemented |
-| Worker | Authorized media processing | Not implemented |
+| Job queue | Processing coordination and recovery | Not implemented |
+| Worker | Authorized media transfer and processing | Not implemented |
 | Temporary storage | Short-lived media assets | Not implemented |
-| Database | Configuration and aggregate metrics | Not implemented |
+| Database | Durable job state and aggregate metrics | Not implemented |
 
 ## 4. Current API
 
-The FastAPI service exposes:
 - `GET /api/v1/health`
 - `GET /api/v1/platforms`
 - `POST /api/v1/inspect`
 
-The inspect endpoint validates the submitted HTTPS URL against explicit platform hosts. It does not resolve DNS, follow redirects, or make outbound requests. It reports the recognized platform and its integration status.
+The inspect endpoint validates the URL against explicit platform hosts. It does not resolve DNS, follow redirects, or make outbound requests.
 
-## 5. Adapter contract
+## 5. Platform adapter boundary
 
-Each future adapter should expose platform identification, URL validation, integration availability and permission state, metadata retrieval, actual format discovery, and authorized media retrieval.
+The adapter contract is in `backend/app/adapters/base.py`. A concrete adapter must implement:
+- `get_metadata(canonical_url)`
+- `get_formats(canonical_url)`
+- `create_download_asset(canonical_url, format_id)`
+- `close()`
 
-A recognized URL does not automatically activate a download method. No adapter may bypass authentication, DRM, paywalls, or anti-bot controls.
+The registry in `backend/app/adapters/registry.py` starts empty. An adapter must not be registered until its provider approval, documented API scope, OAuth flow, security review, and contract tests are complete. The contract does not itself grant access or prove that a provider permits downloading.
 
-Before any adapter makes a network request, implement connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, outbound egress restrictions, request timeouts, response-size limits, and worker isolation. The current URL validator alone is not a complete SSRF defense for a fetching service.
+A recognized URL is not authorization. No adapter may bypass authentication, DRM, paywalls, access controls, or anti-bot protections.
+
+Before any adapter makes network requests, implement connection-time DNS/IP validation, redirect revalidation, DNS-rebinding protection, outbound egress restrictions, strict timeouts, response-size limits, and worker isolation.
+
+See [provider integration checklist](provider-integration-checklist.md).
 
 ## 6. Processing lifecycle
 
 Submitted → Validating → Rejected or Queued → Processing → Ready or Failed → Delivering → Completed or Failed → Expired.
 
-Every job must eventually reach a terminal state. Add worker leases, timeouts, and recovery for abandoned jobs.
+Every job must reach a terminal state. Production implementation requires worker leases, timeouts, retry limits, and recovery for abandoned jobs.
 
 ## 7. Planned API
 
@@ -76,8 +82,9 @@ Every job must eventually reach a terminal state. Add worker leases, timeouts, a
 - Avoid unnecessary re-encoding.
 - Enforce file-size, duration, CPU, memory, and time limits.
 - Never interpolate user input into shell commands.
-- Validate outputs before issuing a download link.
+- Validate output before issuing a download link.
+- Use private storage, short-lived signed delivery tokens, and automatic lifecycle deletion.
 
 ## 9. Hosting gate
 
-Before implementation depends on a provider, verify support for web hosting, API runtime, background workers, FFmpeg, outbound networking, queue, temporary storage, CPU/RAM, bandwidth, and execution limits.
+Verify support for the API runtime, background workers, FFmpeg, outbound networking, queue, private temporary storage, CPU/RAM, bandwidth, and execution limits before selecting a production host.
