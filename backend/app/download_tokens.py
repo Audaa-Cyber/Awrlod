@@ -36,6 +36,8 @@ def verify_download_token(token: str, *, now: int | None = None) -> str:
         raise DownloadTokenError("Invalid download token.")
     try:
         job_id, expiry_text, supplied_signature = token.split(".", 2)
+        if not expiry_text.isdigit():
+            raise ValueError("Invalid expiry.")
         expiry = int(expiry_text)
     except (ValueError, TypeError) as exc:
         raise DownloadTokenError("Invalid download token.") from exc
