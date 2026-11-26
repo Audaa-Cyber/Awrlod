@@ -39,6 +39,8 @@ type SearchPayload = {
     thumbnail_url: string | null;
     duration_seconds: number | null;
     creator_name: string | null;
+    thumbnail_width: number | null;
+    thumbnail_height: number | null;
   };
   formats: SearchFormat[];
 };
@@ -345,7 +347,7 @@ export default function Home() {
                 {bulkItems.map((item, index) => <article className="bulk-item-card" key={item.key}>
                   {item.metadata.thumbnail_url && <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />
+                    <img src={item.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" style={{ aspectRatio: item.metadata.thumbnail_width && item.metadata.thumbnail_height ? `${item.metadata.thumbnail_width} / ${item.metadata.thumbnail_height}` : "16 / 9" }} />
                   </>}
                   <div className="bulk-item-details">
                     <div className="bulk-item-heading"><strong>{item.metadata.title}</strong><button type="button" onClick={() => setBulkItems((current) => current.filter((entry) => entry.key !== item.key))} disabled={bulkJobActive}>Remove</button></div>
@@ -373,7 +375,7 @@ export default function Home() {
               {result === "ready" && searchData && <div className="search-result-card">
                 {searchData.metadata.thumbnail_url && <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img className="search-result-thumb" src={searchData.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />
+                  <img className="search-result-thumb" src={searchData.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" style={{ aspectRatio: searchData.metadata.thumbnail_width && searchData.metadata.thumbnail_height ? `${searchData.metadata.thumbnail_width} / ${searchData.metadata.thumbnail_height}` : "16 / 9" }} />
                 </>}
                 <div className="search-result-details">
                   <strong>{searchData.metadata.title}</strong>
