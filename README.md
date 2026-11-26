@@ -26,7 +26,7 @@ Implemented:
 - API request bodies are capped at 16 KiB, including streamed requests without a declared content length.
 - API responses receive no-store and defensive browser security headers.
 - Adapter-backed metadata and format discovery endpoint with response validation and a 15-second timeout (no provider adapter is enabled by default).
-- HMAC-pseudonymized daily quota ledger: 20 searches and 10 unique download reservations per identity/day, with duplicate protection and failed-download release.
+- HMAC-pseudonymized daily quota ledger: 20 searches and 10 unique download reservations per browser identity/day, plus IP-level aggregate ceilings, duplicate protection, and failed-download release.
 - Automated tests cover URL validation, registry behavior, request limits, response headers, metadata discovery, and quota transactions.
 
 Not implemented yet:
