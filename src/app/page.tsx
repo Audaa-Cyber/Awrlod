@@ -262,7 +262,7 @@ export default function Home() {
           <div className="section-heading"><div><span className="section-kicker">FORMATS & QUALITY</span><h2>Choose from what’s really there.</h2></div><p></p></div>
           <div className="format-grid">
             <article className="format-item"><span className="format-label">VIDEO QUALITY</span><h3>Available resolutions</h3><p>Available resolutions depend on the video. Only qualities actually provided by the source should be offered.</p></article>
-            <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Available file formats will be shown before you download. A video won&apos;t be advertised in a quality it doesn't have.</p></article>
+            <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Available file formats will be shown before you download. A video won&apos;t be advertised in a quality it doesn&apos;t have.</p></article>
             <article className="format-item"><span className="format-label">MEDIA PROCESSING</span><h3>Keep the original quality</h3><p>When a source provides separate audio and video, Awrlod can combine them while preserving the available quality.</p></article>
           </div>
         </section>
