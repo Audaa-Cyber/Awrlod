@@ -13,6 +13,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home app \
     && mkdir -p /data/media \
+    && chmod 700 /data /data/media \
     && chown -R app:app /app /data
 
 COPY backend/requirements-runtime.txt /app/backend/requirements-runtime.txt
