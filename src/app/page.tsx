@@ -401,7 +401,7 @@ export default function Home() {
                       {downloadJob.status === "failed" && "The download could not be completed. " + (downloadJob.error_code || "")}
                       {downloadJob.status === "expired" && "This download job has expired. Search again to create a new one."}
                     </div>
-                    {(downloadJob.status === "queued" || downloadJob.status === "processing") && <div className={"download-progress-track " + (!(downloadJob.progress_percent > 0) ? "is-indeterminate" : "")} role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={downloadJob.progress_percent || 0}>
+                    {(downloadJob.status === "queued" || downloadJob.status === "processing") && <div className={"download-progress-track " + (((downloadJob.progress_percent || 0) <= 0) ? "is-indeterminate" : "")} role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={downloadJob.progress_percent || 0}>
                       <span style={{ width: (downloadJob.progress_percent || 0) + "%" }} />
                     </div>}
                   </div>}
