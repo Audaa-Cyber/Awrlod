@@ -187,7 +187,9 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
     if claimed is None:
         return False
     temp_root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
-    temp_root.mkdir(parents=True, exist_ok=True)
+    temp_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name != "nt":
+        os.chmod(temp_root, 0o700)
     target = temp_root / f"{claimed.id}.part"
     final_path = temp_root / f"{claimed.id}.media"
     target.unlink(missing_ok=True)
@@ -221,6 +223,8 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
                 if asset.expected_size_bytes is not None and size != asset.expected_size_bytes:
                     raise ValueError("media_size_mismatch")
         target.replace(final_path)
+        if os.name != "nt":
+            os.chmod(final_path, 0o600)
         completed = store.complete(claimed.id, worker_id, file_path=str(final_path), file_name=filename, content_type=content_type, file_size_bytes=size, now=time.time())
         if completed:
             try:
@@ -252,7 +256,9 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
 def cleanup_expired_files(store: JobStore, quota_service: QuotaService) -> int:
     expired = store.cleanup_expired(now=time.time())
     root = Path(os.getenv("AWRLOD_TEMP_STORAGE", "backend/.data/media")).resolve()
-    root.mkdir(parents=True, exist_ok=True)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name != "nt":
+        os.chmod(root, 0o700)
     removed = 0
     for raw_path, reservation_id in expired:
         if raw_path:
