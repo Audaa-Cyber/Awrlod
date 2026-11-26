@@ -36,11 +36,6 @@ export async function POST(request: NextRequest) {
     "Content-Type": "application/json",
     "X-Awrlod-Client-Token": clientToken,
   };
-  const clientIp = request.headers.get("x-real-ip");
-  if (forwardedFor && forwardedFor.length <= 256) {
-    headers["X-Forwarded-For"] = forwardedFor;
-  }
-
   try {
     const backendUrl = new URL("/api/v1/search", backendOrigin);
     const upstream = await fetch(backendUrl, {
