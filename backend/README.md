@@ -17,7 +17,7 @@ py -m venv backend/.venv
 backend/.venv/Scripts/Activate.ps1
 python -m pip install -r backend/requirements.txt
 $env:PYTHONPATH = "backend"
-$env:AWRLOD_QUOTA_HMAC_SECRET = "replace-with-a-random-secret-of-at-least-32-bytes"
+$env:AWRLOD_QUOTA_HMAC_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 $env:AWRLOD_QUOTA_DB_PATH = "backend/.data/quotas.sqlite3"
 uvicorn app.main:app --reload --app-dir backend
 ```
@@ -41,7 +41,7 @@ python -m pytest backend/tests -q
 - `POST /api/v1/inspect` with JSON body `{"url":"https://..."}`
 - `POST /api/v1/search` with the same request body; requires a reviewed adapter registered at startup.
 
-## Daily quotas
+Copy `backend/.env.example` to `backend/.env` as a reference for the backend environment variables. The backend process does not automatically load the Next.js `.env.local`; set the variables in its environment as shown above.\n\n## Daily quotas
 
 - Metadata searches are limited to 20 per browser identity per UTC day, with a 100-search aggregate ceiling per IP.
 - The quota identity is HMAC-derived from the direct peer IP and a random browser-session token. The Next.js proxy sends the token in `X-Awrlod-Client-Token`; browsers receive it only as an HttpOnly, SameSite=Strict session cookie.
