@@ -24,6 +24,7 @@ from app.platforms import PLATFORMS
 from app.jobs import JobConfigurationError, JobStore
 from app.download_tokens import DownloadTokenError, issue_download_token, verify_download_token
 from app.quotas import QuotaConfigurationError, QuotaService
+from app.metrics import MetricsService
 from app.adapters.registry import adapter_registry
 from app.adapters.ytdlp import register_enabled_ytdlp_adapters
 from app.security import ApiHardeningMiddleware
@@ -67,6 +68,12 @@ app.add_middleware(
 )
 
 
+def _record_metric(metric: str, platform: str = "all", dimension: str = "", value: int = 0) -> None:
+    """Best-effort aggregate metric write; analytics must never block user work."""
+    try:
+        MetricsService.from_environment().record(metric, platform, dimension, value=value)
+    except Exception:
+        return
 def resolve_client_ip(request: Request) -> str:
     """Use forwarded client IP only when the direct peer is explicitly trusted."""
     peer = request.client.host if request.client else ""
@@ -100,6 +107,11 @@ def resolve_client_ip(request: Request) -> str:
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "awrlod-api"}
 
+
+@app.post("/api/v1/metrics/page-view", status_code=204)
+async def record_page_view() -> Response:
+    await asyncio.to_thread(_record_metric, "page_load")
+    return Response(status_code=204)
 
 @app.get("/api/v1/platforms", response_model=PlatformsResponse)
 async def list_platforms() -> PlatformsResponse:
@@ -152,76 +164,47 @@ async def search_video(request: InspectRequest, http_request: Request, response:
 
     adapter = adapter_registry.get(platform.id)
     if adapter is None:
-        raise HTTPException(
-            status_code=503,
-            detail="This platform does not have an enabled, permitted integration.",
-        )
+        await asyncio.to_thread(_record_metric, "search_failure", platform.id)
+        raise HTTPException(status_code=503, detail="This platform does not have an enabled, permitted integration.")
 
     try:
         quota_service = QuotaService.from_environment()
         peer_ip = resolve_client_ip(http_request)
         browser_token = http_request.headers.get("x-awrlod-client-token")
-        quota_result = await asyncio.to_thread(
-            quota_service.consume_search, peer_ip, browser_token
-        )
+        quota_result = await asyncio.to_thread(quota_service.consume_search, peer_ip, browser_token)
     except QuotaConfigurationError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Search quotas are not configured on this server.",
-        ) from exc
+        raise HTTPException(status_code=503, detail="Search quotas are not configured on this server.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Invalid client identity.") from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Search quota service is temporarily unavailable.",
-        ) from exc
+        raise HTTPException(status_code=503, detail="Search quota service is temporarily unavailable.") from exc
 
     response.headers["X-Quota-Limit"] = str(quota_result.limit)
     response.headers["X-Quota-Remaining"] = str(quota_result.remaining)
     if not quota_result.allowed:
-        raise HTTPException(
-            status_code=429,
-            detail="Daily search limit reached. Try again after the UTC day resets.",
-            headers={"Retry-After": "86400"},
-        )
+        await asyncio.to_thread(_record_metric, "search_failure", platform.id)
+        raise HTTPException(status_code=429, detail="Daily search limit reached. Try again after the UTC day resets.", headers={"Retry-After": "86400"})
 
     metadata_task = asyncio.create_task(adapter.get_metadata(canonical_url))
     formats_task = asyncio.create_task(adapter.get_formats(canonical_url))
     try:
-        metadata, formats = await asyncio.wait_for(
-            asyncio.gather(metadata_task, formats_task),
-            timeout=15,
-        )
+        metadata, formats = await asyncio.wait_for(asyncio.gather(metadata_task, formats_task), timeout=15)
     except TimeoutError as exc:
-        # wait_for cancels the gather and its child tasks on timeout.
-        raise HTTPException(
-            status_code=504,
-            detail="The platform integration took too long to respond.",
-        ) from exc
+        await asyncio.to_thread(_record_metric, "search_failure", platform.id)
+        raise HTTPException(status_code=504, detail="The platform integration took too long to respond.") from exc
     except Exception as exc:
-        # Stop the sibling operation if either provider call fails.
         metadata_task.cancel()
         formats_task.cancel()
-        await asyncio.gather(
-            metadata_task,
-            formats_task,
-            return_exceptions=True,
-        )
-        # Do not return provider errors or submitted URLs to the client.
-        raise HTTPException(
-            status_code=502,
-            detail="The platform integration could not retrieve video details.",
-        ) from exc
+        await asyncio.gather(metadata_task, formats_task, return_exceptions=True)
+        await asyncio.to_thread(_record_metric, "search_failure", platform.id)
+        raise HTTPException(status_code=502, detail="The platform integration could not retrieve video details.") from exc
 
     if metadata.platform.strip().lower() != platform.id:
-        raise HTTPException(
-            status_code=502,
-            detail="The platform integration returned mismatched video metadata.",
-        )
+        await asyncio.to_thread(_record_metric, "search_failure", platform.id)
+        raise HTTPException(status_code=502, detail="The platform integration returned mismatched video metadata.")
 
     try:
-        return SearchResponse(
+        result = SearchResponse(
             metadata={
                 "platform": metadata.platform,
                 "source_id": metadata.source_id,
@@ -246,12 +229,11 @@ async def search_video(request: InspectRequest, http_request: Request, response:
                 for item in formats
             ],
         )
+        await asyncio.to_thread(_record_metric, "search_success", platform.id)
+        return result
     except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="The platform integration returned invalid video details.",
-        ) from exc
-
+        await asyncio.to_thread(_record_metric, "search_failure", platform.id)
+        raise HTTPException(status_code=502, detail="The platform integration returned invalid video details.") from exc
 
 
 def _job_owner_hash(browser_token: str | None) -> str:
