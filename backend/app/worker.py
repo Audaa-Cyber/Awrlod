@@ -143,8 +143,7 @@ async def _process_bulk_job(claimed, store: JobStore, worker_id: str, target: Pa
                     raise ValueError("bulk_file_too_large")
                 async with progress_lock:
                     progress_values[index] = 100
-                    aggregate = min(99, int(sum(progress_values) / len(progress_values)))
-                    await asyncio.to_thread(store.update_progress, claimed.id, worker_id, aggregate, now=time.time())
+                    await asyncio.to_thread(store.update_bulk_progress, claimed.id, worker_id, progress_values, now=time.time())
                 return item_target, filename, size
 
         tasks = [asyncio.create_task(download_item(index, item)) for index, item in enumerate(items)]
