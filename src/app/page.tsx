@@ -323,6 +323,31 @@ export default function Home() {
               </div>
               <button className="search-button" type="submit" disabled={result === "checking"}>{result === "checking" ? "Checking" : "Search"}<Search size={17} /></button>
             </form>}
+            {bulkMode && <div className="bulk-tool">
+              <label htmlFor="bulk-video-links">Video links <span>One link per line · maximum 8</span></label>
+              <textarea id="bulk-video-links" value={bulkInput} onChange={(event) => setBulkInput(event.target.value)} placeholder="Paste video links here, one per line..." rows={5} />
+              <button className="search-button bulk-search-button" type="button" onClick={() => void searchBulkLinks()} disabled={bulkSearching}>{bulkSearching ? "Checking videos…" : "Find videos"}<Search size={17} /></button>
+              {bulkError && <p className="bulk-error" role="alert">{bulkError}</p>}
+              {bulkItems.length > 0 && <div className="bulk-item-list">
+                {bulkItems.map((item, index) => <article className="bulk-item-card" key={item.key}>
+                  {item.metadata.thumbnail_url && <img src={item.metadata.thumbnail_url} alt="" referrerPolicy="no-referrer" />}
+                  <div className="bulk-item-details">
+                    <div className="bulk-item-heading"><strong>{item.metadata.title}</strong><button type="button" onClick={() => setBulkItems((current) => current.filter((entry) => entry.key !== item.key))}>Remove</button></div>
+                    <span>{platforms.find((entry) => entry.id === item.metadata.platform)?.name || item.metadata.platform} · {formatDuration(item.metadata.duration_seconds)}</span>
+                    <label htmlFor={"bulk-format-" + index}>Download quality</label>
+                    <select id={"bulk-format-" + index} value={item.selectedFormatId || ""} onChange={(event) => setBulkItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, selectedFormatId: event.target.value } : entry))}>
+                      {item.formats.map((format) => <option key={format.format_id} value={format.format_id}>{format.has_video && format.height ? format.height + "p" : "Audio"} · {format.container.toUpperCase()} · {format.has_audio ? "Audio included" : "Video only"} · {formatFileSize(format.file_size_bytes)}</option>)}
+                    </select>
+                  </div>
+                </article>)}
+                <button className="download-action-button bulk-download-button" type="button" onClick={() => void startBulkDownload()} disabled={!!downloadJob && downloadJob.status !== "failed" && downloadJob.status !== "expired"}>Download all as ZIP <Download size={15} /></button>
+              </div>}
+              {downloadJob && bulkItems.length > 0 && <div className="download-job-status" role="status" aria-live="polite">
+                {(downloadJob.status === "queued" || downloadJob.status === "processing") && "Processing" + (downloadJob.progress_percent > 0 ? " · " + downloadJob.progress_percent + "%" : "")}
+                {downloadJob.status === "completed" && "Your ZIP download is starting."}
+                {downloadJob.status === "failed" && "The bulk download could not be completed. " + (downloadJob.error_code || "")}
+              </div>}
+            </div>}
             <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
               {result === "idle" && <span>By continuing, you confirm you have the right to access this content.</span>}
               {result === "checking" && <span className="feedback-progress"><span className="progress-dot" /> Checking your link…</span>}
