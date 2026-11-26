@@ -1,6 +1,6 @@
 # Awrlod API
 
-The API is a separate FastAPI service. The current milestone validates URLs and reports platform availability only. It makes no outbound requests and does not retrieve metadata or media.
+The API is a separate FastAPI service. The API validates URLs, reports platform availability, and exposes an adapter-backed metadata/format discovery endpoint. No concrete provider adapter is enabled by default, so metadata search currently returns 503 and no outbound provider requests are made.
 
 ## Requirements
 
@@ -35,7 +35,7 @@ python -m pytest backend/tests -q
 
 - `GET /api/v1/health`
 - `GET /api/v1/platforms`
-- `POST /api/v1/inspect` with JSON body `{"url":"https://..."}`
+- `POST /api/v1/inspect` with JSON body `{"url":"https://..."}`\n- `POST /api/v1/search` with the same request body; requires a reviewed adapter registered at startup.
 
 ## API hardening
 
@@ -49,7 +49,7 @@ python -m pytest backend/tests -q
 - HTTPS only.
 - Explicit host allowlist; no wildcard domain matching.
 - Reject credentials, custom ports, IP literals, and local hostnames.
-- No DNS lookup, redirect following, or outbound HTTP request.
+- URL validation itself performs no DNS lookup or outbound HTTP request. Any future adapter must apply the outbound network controls documented in the architecture.
 - Submitted URLs are not echoed in API responses or intentionally logged.
 - Every integration is unavailable until its permitted access path is reviewed and implemented.
 
