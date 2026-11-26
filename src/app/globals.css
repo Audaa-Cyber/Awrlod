@@ -183,3 +183,28 @@
   .platform-select-trigger .platform-logo{width:18px;height:18px}
   .platform-option .platform-logo{width:19px;height:19px}
 }
+
+
+/* Use supplied brand artwork instead of simplified glyphs. */
+.platform-logo{
+  display:block;
+  width:24px;
+  height:24px;
+  flex:0 0 auto;
+  object-fit:contain;
+  object-position:center;
+  image-rendering:auto;
+}
+.theme-dark .platform-logo-x{filter:invert(1)}
+.theme-light .platform-logo-x{filter:none}
+.hero-platform .platform-logo{width:25px;height:25px}
+.platform-row .platform-logo{width:25px;height:25px}
+.platform-select-trigger .platform-logo{width:21px;height:21px}
+.platform-option .platform-logo{width:21px;height:21px}
+.availability-message .platform-logo{width:22px;height:22px}
+@media(max-width:600px){
+  .hero-platform .platform-logo{width:21px;height:21px}
+  .platform-row .platform-logo{width:22px;height:22px}
+  .platform-select-trigger .platform-logo{width:19px;height:19px}
+  .platform-option .platform-logo{width:20px;height:20px}
+}
