@@ -226,7 +226,7 @@ export default function AdminPage() {
           <div className="admin-stat-grid">
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Page views</span><Activity size={16} /></div><strong>{number(summary!.page_views)}</strong><small>Recorded page loads</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Searches</span><Search size={16} /></div><strong>{number(summary!.searches)}</strong><small>Successful and failed checks</small></article>
-            <article className="admin-stat-card"><div className="admin-stat-top"><span>Successful downloads</span><Download size={16} /></div><strong>{number(summary!.downloads)}</strong><small>{number(summary!.download_failures)} failed attempts</small></article>
+            <article className="admin-stat-card"><div className="admin-stat-top"><span>Successful downloads</span><Download size={16} /></div><strong>{number(summary!.downloads)}</strong><small>{number(summary!.download_failures)} terminal processing failures</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Download success rate</span><Gauge size={16} /></div><strong>{summary!.success_rate.toFixed(1)}<em>%</em></strong><small>Completed / attempted downloads</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Avg. processing time</span><Clock3 size={16} /></div><strong>{summary!.average_processing_seconds.toFixed(1)}<em>s</em></strong><small>Across completed and failed jobs</small></article>
             <article className="admin-stat-card"><div className="admin-stat-top"><span>Delivered volume</span><HardDrive size={16} /></div><strong>{bytes(summary!.delivered_bytes)}</strong><small>{number(summary!.delivered_files)} completed file responses</small></article>
@@ -234,9 +234,9 @@ export default function AdminPage() {
 
           <div className="admin-chart-grid">
             <article className="admin-panel admin-panel-wide"><div className="admin-panel-heading"><div><h2>Activity over time</h2><p>Daily page views and completed downloads</p></div><div className="admin-chart-legend"><span><i className="legend-views" />Page views</span><span><i className="legend-downloads" />Downloads</span></div></div><LineChart data={data.daily} /></article>
-            <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Platform activity</h2><p>Searches and downloads combined</p></div></div><Donut items={data.platforms} /></article>
+            <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Platform activity</h2><p>Search and processing events combined</p></div></div><Donut items={data.platforms} /></article>
             <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Downloads by day</h2><p>Successful deliveries</p></div></div><BarChart data={data.daily} /></article>
-            <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Selected quality</h2><p>Recorded successful downloads</p></div></div>
+            <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Selected quality</h2><p>Quality on completed processing jobs</p></div></div>
               <div className="admin-quality-list">{data.quality.length ? data.quality.map((item) => <div className="admin-quality-row" key={item.name}><span>{item.name}</span><div><i style={{ width: (summary!.downloads ? item.downloads / summary!.downloads * 100 : 0) + "%" }} /></div><strong>{number(item.downloads)}</strong></div>) : <p className="admin-empty">No quality data yet.</p>}</div>
             </article>
             <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Delivered formats</h2><p>Observed file extensions for single downloads</p></div></div>
