@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,14 @@ async function proxy(request: NextRequest, path: string, method: "GET" | "POST")
     let body: string | undefined;
     if (method === "POST") {
       headers.set("Content-Type", "application/json");
-      body = await request.text();
+      let payload: unknown;
+      try {
+        payload = await parseJsonBody(request);
+      } catch (error) {
+        const status = error instanceof BodyTooLargeError ? 413 : 400;
+        return NextResponse.json({ detail: "A valid, small JSON sign-in request is required." }, { status });
+      }
+      body = JSON.stringify(payload);
       if (body.length > 2048) {
         return NextResponse.json({ detail: "Sign-in request is too large." }, { status: 413 });
       }
