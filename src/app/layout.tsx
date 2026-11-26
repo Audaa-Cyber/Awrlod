@@ -92,6 +92,13 @@ const structuredData = [
     operatingSystem: "Any",
     browserRequirements: "Requires a modern browser with JavaScript enabled.",
     description: siteDescription,
+    featureList: [
+      "Video link recognition for YouTube, TikTok, Instagram, Facebook, and X",
+      "Single-link checks and batch submissions of up to eight links",
+      "Displays media formats and resolutions returned by an enabled source integration",
+      "Temporary media processing without user accounts or a personal download library"
+    ],
+    codeRepository: "https://github.com/Audaa-Cyber/Awrlod",
     url: siteUrl || undefined,
   },
 ];
