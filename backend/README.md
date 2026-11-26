@@ -71,7 +71,9 @@ python -m pytest backend/tests -q
 - `GET /api/v1/jobs/{job_id}` with the same browser-session header.
 - `GET /api/v1/downloads/{signed_token}` streams a completed temporary file.
 
-The Next.js proxy currently issues the browser-session cookie on the search route. Any frontend download/job proxy must forward its HttpOnly cookie as `X-Awrlod-Client-Token`; do not expose this token to browser JavaScript.
+The browser-facing Next.js routes are `/api/downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}`.
+
+The Next.js search and download proxies issue or reuse the HttpOnly browser-session cookie and forward it as `X-Awrlod-Client-Token`; the job-status proxy forwards the same token. Do not expose this token to browser JavaScript. The frontend polls job status and presents the signed delivery link when processing completes.
 
 ## Download jobs
 
