@@ -9,14 +9,23 @@ type Theme = "dark" | "light";
 type SearchState = "idle" | "invalid" | "checking" | "unavailable" | "error";
 const platforms = [
   { id: "youtube", name: "YouTube", icon: siYoutube, color: "#ff0033" },
-  { id: "tiktok", name: "TikTok", icon: siTiktok, color: "#111111" },
+  { id: "tiktok", name: "TikTok", icon: siTiktok, color: "currentColor" },
   { id: "instagram", name: "Instagram", icon: siInstagram, color: "#e4405f" },
   { id: "facebook", name: "Facebook", icon: siFacebook, color: "#0866ff" },
   { id: "x", name: "X", icon: siX, color: "currentColor" },
 ] as const;
 
 function PlatformIcon({ platform }: { platform: (typeof platforms)[number] }) {
-  return <svg className="platform-logo" viewBox="0 0 24 24" role="img" aria-label={platform.name} focusable="false" style={{ color: platform.color }}><path fill="currentColor" d={platform.icon.path} /></svg>;
+  const path = platform.icon.path;
+  return (
+    <svg className={"platform-logo platform-logo-" + platform.id} viewBox="0 0 24 24" role="img" aria-label={platform.name} focusable="false" xmlns="http://www.w3.org/2000/svg" style={{ color: platform.color }}>
+      {platform.id === "tiktok" && <>
+        <path d={path} fill="#25F4EE" transform="translate(-0.65 0.25)" aria-hidden="true" />
+        <path d={path} fill="#FE2C55" transform="translate(0.65 -0.25)" aria-hidden="true" />
+      </>}
+      <path fill="currentColor" d={path} />
+    </svg>
+  );
 }
 function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5 3.5 16 10 5 16.5V3.5Z" fill="currentColor" /></svg></span>;
