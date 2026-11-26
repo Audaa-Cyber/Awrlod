@@ -264,3 +264,25 @@
 .theme-light .url-form:focus-within .paste-button{
   color:#000;
 }
+
+
+/* Continuous supported-platform ticker beneath the search panel. */
+.hero-platforms{display:block;overflow:hidden;position:relative;white-space:nowrap}
+.hero-platform-track{display:flex;width:max-content;animation:platform-marquee 24s linear infinite}
+.hero-platform-group{display:flex;flex:0 0 auto;align-items:center;gap:34px;padding-right:34px}
+.hero-platform{flex:0 0 auto}
+.hero-platforms:hover .hero-platform-track{animation-play-state:paused}
+@keyframes platform-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.hero-platform-track{animation:none!important;transform:none!important}.hero-platform-group[aria-hidden="true"]{display:none}}
+@media(max-width:600px){
+  /* Keep the selected platform control compact: icon only, labels remain in its menu. */
+  .platform-select-wrap{min-width:42px;width:42px;flex:0 0 42px}
+  .platform-select-trigger{width:42px;justify-content:center;padding:0}
+  .platform-select-trigger>span,.platform-select-trigger>svg:last-child{display:none}
+  .platform-options{left:auto;right:0}
+  .paste-button{width:25px;min-width:25px;height:30px;gap:0;padding:0}
+  .paste-button svg{width:14px;height:14px}
+  .benefit h2{font-size:10px;line-height:1.25}
+  .benefit p{font-size:9px;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  .benefit{min-width:0;padding-left:8px;padding-right:8px}
+}
