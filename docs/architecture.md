@@ -1,7 +1,7 @@
 # Awrlod — Architecture Design
 
 **Version:** 0.5  
-**Status:** API, quota ledger, durable single-node job lifecycle, worker lease/recovery, signed delivery, and temporary cleanup implemented. The yt-dlp adapter is implemented and remains opt-in per platform.
+**Status:** API, quota ledger, durable single-node job lifecycle, worker lease/recovery, signed delivery, temporary cleanup, single downloads, and bounded ZIP batches implemented. The yt-dlp adapter remains opt-in per platform.
 
 ## 1. Architectural approach
 
@@ -21,17 +21,17 @@ Use a modular application with independently scalable background workers. Keep m
 
 | Component | Responsibility | Status |
 |---|---|---|
-| Frontend | URL input, preview, format selection, job creation, status polling, signed download link | Implemented; provider adapters remain unavailable |
+| Frontend | Single and multi-link input, per-video format selection, job polling, automatic file delivery | Implemented; provider adapters remain unavailable until enabled |
 | API | Validation, platform recognition, adapter-backed metadata and job endpoints | Implemented; configured yt-dlp platforms only |
 | URL validator | HTTPS and explicit platform host checks | Implemented; network-free |
-| API hardening | 16 KiB streamed request limit and defensive headers | Implemented |
+| API hardening | 32 KiB streamed request limit and defensive headers | Implemented |
 | Adapter contract | Metadata, format, and authorized asset interfaces | Implemented |
 | yt-dlp adapter | Public metadata/formats and bounded downloads for configured extractors | Implemented; opt-in per platform |
 | FFmpeg | Merge separate audio/video streams | Implemented; required for split formats |
 | Adapter registry | Explicit registration of reviewed integrations | Empty by default |
 | Quota service | HMAC-pseudonymized daily search and download reservations | Implemented; single-node SQLite |
 | Job store | Persistent state, encrypted URL payload, owner scope, lease, retry and expiry | Implemented; single-node SQLite |
-| Worker | Lease renewal, recovery, yt-dlp subprocess, file-size/time limits | Implemented; local single-node only |
+| Worker | Lease renewal, recovery, yt-dlp subprocess, ZIP batches, file-size/time limits | Implemented; local single-node only |
 | Signed delivery | HMAC token verification and private FileResponse delivery | Implemented |
 | Cleanup | Expired job/file cleanup and abandoned quota release | Implemented in worker loop |
 | Provider clients | yt-dlp extractor support for enabled public resources | Implemented; no cookies or access-control bypass |
@@ -44,12 +44,15 @@ Use a modular application with independently scalable background workers. Keep m
 - `POST /api/v1/inspect`
 - `POST /api/v1/search`
 - `POST /api/v1/downloads`
+- `POST /api/v1/bulk-downloads` (1–8 items, independent format selection, one ZIP response)
 - `GET /api/v1/jobs/{job_id}`
 - `GET /api/v1/downloads/{signed_token}`
 
-The Next.js client uses `/api/downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}` as same-origin proxies. The download proxy forwards the HttpOnly browser session token; the delivery proxy redirects only after validating the signed token shape.
+The Next.js client uses `/api/downloads`, `/api/bulk-downloads`, `/api/jobs/{jobId}`, and `/api/deliver/{token}` as same-origin proxies. The download proxy forwards the HttpOnly browser session token; the delivery proxy redirects only after validating the signed token shape.
 
-A download request revalidates the URL, verifies the selected format against the adapter's current format list, reserves quota, encrypts the canonical URL into the job record, and returns a job ID. The browser session token is never stored directly; ownership is an HMAC digest.
+A download request revalidates the URL, verifies the selected format against the adapter's current format list, reserves quota, encrypts the canonical URL into the job record, and returns a job ID. The browser session token is never stored directly; ownership is an HMAC digest. The UI automatically starts the download when the job completes and displays only provider-reported progress, with no fabricated percentage or timer.
+
+Bulk requests validate every link and selected format, reserve quota independently for each unique video, and store the batch payload encrypted in one owner-scoped job. The worker processes the batch, reports a bounded aggregate percentage from the current downloader progress, creates a ZIP with sanitized unique filenames, and commits or releases all quota reservations together. Batch size is limited to eight; total archive bytes and total processing time are bounded by environment settings.
 
 The worker atomically claims queued jobs or jobs whose prior lease expired. It renews a 90-second lease while processing. Attempts are capped at three. A worker can mark a job complete only while it still owns an unexpired lease. Terminal failures release quota reservations. The worker periodically reaps expired jobs, deletes their private media files, and releases abandoned reservations.
 
