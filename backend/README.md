@@ -59,6 +59,10 @@ The API and worker share the same SQLite paths and private media directory. Keep
 API: http://127.0.0.1:8000  
 OpenAPI docs: http://127.0.0.1:8000/api/docs
 
+## Container deployment
+
+See [the single-node deployment guide](../docs/deployment.md). The Compose stack uses one persistent data volume and is not horizontally scalable. Keep provider integrations disabled until permission review and host-level egress filtering are complete.
+
 ## Test
 
 ```powershell
