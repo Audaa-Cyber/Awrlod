@@ -377,7 +377,7 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
                 detail = "Daily download limit reached." if status_code == 429 else "One selected video was already downloaded or is processing."
                 raise HTTPException(status_code=status_code, detail=detail)
             reservations.append(reservation.reservation_id)
-        job_id = await asyncio.to_thread(store.create, owner_hash, "__bulk__", "__bulk__", json.dumps(prepared, separators=(",", ":")), ",".join(reservations), now=time.time())
+        job_id = await asyncio.to_thread(store.create, owner_hash, "__bulk__", "__bulk__", json.dumps(prepared, separators=(",", ":")), ",".join(reservations), ttl_seconds=7200, now=time.time())
         job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
         assert job is not None
         return DownloadJobResponse(job_id=job.id, status=job.status, created_at=job.created_at, expires_at=job.expires_at, attempts=job.attempts, progress_percent=job.progress_percent, progress_items=list(job.progress_items))
