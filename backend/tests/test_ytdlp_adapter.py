@@ -57,7 +57,7 @@ def test_formats_include_real_combined_and_merged_streams(monkeypatch):
     formats = YtDlpAdapter._build_formats(sample_info())
     assert {item.height for item, _, _ in formats} == {1080, 720}
     full_hd = next(item for item, _, _ in formats if item.height == 1080)
-    assert full_hd.container == "mkv"
+    assert full_hd.container == "mp4"
     assert full_hd.has_video and full_hd.has_audio
     assert full_hd.file_size_bytes == 1200
     assert _decode_format_token(full_hd.format_id) == ("137", "140")
@@ -142,7 +142,7 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
         async def wait(self):
             output_index = captured["command"].index("--output") + 1
             template = captured["command"][output_index]
-            output = Path(template.replace("%(id)s", "sample123").replace("%(ext)s", "mkv"))
+            output = Path(template.replace("%(id)s", "sample123").replace("%(ext)s", "mp4"))
             output.write_bytes(b"authorized-video-data")
             self.returncode = 0
             return 0
@@ -171,15 +171,15 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
 
     command = captured["command"]
     assert command[command.index("--format") + 1] == "137+140"
-    assert command[command.index("--merge-output-format") + 1] == "mkv"
+    assert command[command.index("--merge-output-format") + 1] == "mp4"
     assert "--ignore-config" in command
     assert "--no-playlist" in command
     assert "--progress" in command
     assert "--progress-template" in command
     assert progress == [45]
     assert size == len(b"authorized-video-data")
-    assert content_type == "video/matroska"
-    assert filename == "sample123.mkv"
+    assert content_type == "video/mp4"
+    assert filename == "sample123.mp4"
     assert target.read_bytes() == b"authorized-video-data"
 
 
