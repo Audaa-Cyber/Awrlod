@@ -137,7 +137,7 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
         returncode = None
         def __init__(self):
             self.stderr = asyncio.StreamReader()
-            self.stderr.feed_data(b"AW_PROGRESS:45.0\\n")
+            self.stderr.feed_data(b"AW_PROGRESS:45|100\\n")
             self.stderr.feed_eof()
         async def wait(self):
             output_index = captured["command"].index("--output") + 1
