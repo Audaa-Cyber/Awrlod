@@ -455,11 +455,34 @@ export default function Home() {
           </div>
         </section>
 
-        <footer className="footer">
-          <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
-          <span className="footer-note">Simple video links. Clear choices.</span>
-          <nav className="footer-links" aria-label="Footer"><a href="#platforms">Platforms</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub</a></nav>
-          <span className="copyright">© {new Date().getFullYear()} Awrlod</span>
+        <footer className="site-footer">
+          <div className="footer-main">
+            <div className="footer-identity">
+              <a className="brand footer-brand" href="#top" aria-label="Awrlod home"><BrandMark /><span>awrlod</span></a>
+              <p>Simple video links. Clear choices.<br />No account. No clutter.</p>
+            </div>
+            <div className="footer-nav-group">
+              <span className="footer-heading">EXPLORE</span>
+              <nav className="footer-links" aria-label="Footer navigation">
+                <a href="#download">Download</a>
+                <a href="#how-it-works">How it works</a>
+                <a href="#formats">Formats &amp; quality</a>
+                <a href="#faq">FAQ</a>
+              </nav>
+            </div>
+            <div className="footer-nav-group">
+              <span className="footer-heading">ABOUT</span>
+              <nav className="footer-links" aria-label="About Awrlod">
+                <a href="#privacy">Privacy-minded design</a>
+                <a href="https://github.com/Audaa-Cyber/Awrlod" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+              </nav>
+            </div>
+          </div>
+          <div className="footer-bottom">
+            <span>© {new Date().getFullYear()} Awrlod. All rights reserved.</span>
+            <span className="footer-disclaimer">Only download content you own or have permission to save.</span>
+            <a href="#top" className="back-to-top">Back to top ↑</a>
+          </div>
         </footer>
       </div>
     </main>
