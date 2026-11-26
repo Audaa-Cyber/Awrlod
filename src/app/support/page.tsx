@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal-page";
 
-export const metadata: Metadata = { title: "Help & Support", description: "Get help with Awrlod and report a problem." };
+export const metadata: Metadata = {
+  title: "Help and Support",
+  description: "Find troubleshooting steps and report a problem with Awrlod's video link checker or download service.",
+  alternates: { canonical: "/support" },
+};
 
 export default function SupportPage() {
   return <LegalPage eyebrow="RESOURCES / SUPPORT" title="How can we help?" intro="If something is not working as expected, send a clear report through the project’s public issue tracker.">
