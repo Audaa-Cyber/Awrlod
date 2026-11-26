@@ -281,7 +281,6 @@ export default function Home() {
           <a href="#download" onClick={() => setMenuOpen(false)}>Download</a>
           <a href="#platforms" onClick={() => setMenuOpen(false)}>Supported Platforms</a>
           <a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a>
-          <Link href="/guides" onClick={() => setMenuOpen(false)}>Guides</Link>
         </nav>
         <div className="topbar-actions">
           <button className="theme-toggle" type="button" onClick={() => setTheme(light ? "dark" : "light")} aria-label={light ? "Switch to dark theme" : "Switch to light theme"} aria-pressed={light}>
