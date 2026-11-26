@@ -109,6 +109,13 @@ export default function Home() {
     void fetch("/api/metrics/visit", { method: "POST", cache: "no-store" }).catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    const requestedPlatform = new URLSearchParams(window.location.search).get("platform");
+    if (requestedPlatform && platforms.some((item) => item.id === requestedPlatform)) {
+      setPlatform(requestedPlatform as PlatformId);
+    }
+  }, []);
+
   function resetResult() {
     setResult("idle"); setDetected(null); setApiMessage(""); setSearchData(null);
     setSelectedFormatId(null); setDownloadJob(null); setDownloadError("");
@@ -478,6 +485,11 @@ export default function Home() {
                 <a href="#how-it-works">How it works</a>
                 <a href="#formats">Formats &amp; quality</a>
                 <a href="#faq">Frequently asked questions</a>
+                <a href="/youtube-video-downloader">YouTube video downloader</a>
+                <a href="/tiktok-video-downloader">TikTok video downloader</a>
+                <a href="/instagram-video-downloader">Instagram video downloader</a>
+                <a href="/facebook-video-downloader">Facebook video downloader</a>
+                <a href="/x-video-downloader">X video downloader</a>
               </nav>
             </div>
             <div className="footer-nav-group">
