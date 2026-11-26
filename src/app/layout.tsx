@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { AnalyticsPageView } from "@/components/analytics-page-view";
 
 const siteDescription =
   "Check video links from YouTube, TikTok, Instagram, Facebook and X. See real media details and available formats where permitted, with no account or saved download history.";
@@ -107,6 +108,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body>
+        <AnalyticsPageView />
         {children}
         {structuredData.map((schema) => (
           <script
