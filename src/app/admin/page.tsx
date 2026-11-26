@@ -143,6 +143,12 @@ export default function AdminPage() {
     if (authenticated) void loadData(days);
   }, [authenticated, days, loadData]);
 
+  useEffect(() => {
+    if (!authenticated) return;
+    const interval = window.setInterval(() => void loadData(days), 30000);
+    return () => window.clearInterval(interval);
+  }, [authenticated, days, loadData]);
+
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true); setLoginError("");
