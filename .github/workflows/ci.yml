@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, feat/download-ux-bulk]
+    branches: [main, feat/download-ux-bulk, feat/admin-analytics-console]
   pull_request:
-    branches: [main, fix/restore-approved-ui]
+    branches: [main, fix/restore-approved-ui, feat/admin-analytics-console]
 
 jobs:
   frontend:
