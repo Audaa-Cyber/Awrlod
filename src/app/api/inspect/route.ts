@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "@/lib/backend-url";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 
 export const runtime = "nodejs";
@@ -26,10 +27,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "Enter a video URL up to 2,048 characters long." }, { status: 422 });
   }
 
-  const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
 
   try {
-    const backendUrl = new URL("/api/v1/inspect", backendOrigin);
+    const backendUrl = backendUrl("/api/v1/inspect");
     const upstream = await fetch(backendUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
