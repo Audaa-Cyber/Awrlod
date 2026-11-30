@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { backendUrl } from "@/lib/backend-url";
 import { NextRequest, NextResponse } from "next/server";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 import { geoHeaders } from "@/lib/geo-headers";
@@ -27,7 +28,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "A valid video URL and format are required." }, { status: 422 });
   }
 
-  const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   const existingToken = request.cookies.get("awrlod_client")?.value || "";
   const clientToken = /^[A-Za-z0-9_-]{16,128}$/.test(existingToken)
     ? existingToken
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
   if (clientIp && clientIp.length <= 64) headers["X-Real-IP"] = clientIp;
 
   try {
-    const upstream = await fetch(new URL("/api/v1/downloads", backendOrigin), {
+    const upstream = await fetch(backendUrl("/api/v1/downloads"), {
       method: "POST",
       headers,
       body: JSON.stringify({ url: body.url, format_id: body.format_id }),
