@@ -115,13 +115,13 @@ function Donut({ items }: { items: Analytics["platforms"] }) {
 type GeoCountry = { code: string; visits: number; downloads: number; searches: number };
 type GeoCity = { country: string; city: string; visits: number; downloads: number; searches: number };
 
-function GeoKPICard({ label, value, sub, delta }: { label: string; value: number | string; sub: string; delta: number }) {
-  const up = delta > 0;
+function GeoKPICard({ label, value, sub, delta }: { label: string; value: number | string; sub: string; delta?: number }) {
+  const up = (delta ?? 0) > 0;
   return (
     <article className="admin-metric-card">
       <div className="admin-metric-header">
         <span className="admin-metric-label">{label}</span>
-        <span className={`admin-delta ${up ? "up" : "neutral"}`}>{delta > 0 ? "+" + delta.toFixed(1) + "%" : delta.toFixed(1) + "%"}</span>
+        {delta !== undefined && <span className={`admin-delta ${up ? "up" : "neutral"}`}>{delta > 0 ? "+" + delta.toFixed(1) + "%" : delta.toFixed(1) + "%"}</span>}
       </div>
       <div className="admin-metric-value">{typeof value === "number" ? number(value) : value}</div>
       <div className="admin-metric-sub">{sub}</div>
@@ -579,10 +579,10 @@ export default function AdminPage() {
         {/* GEOGRAPHY SECTION */}
         {data && section === "geography" && geography && <>
           <div className="admin-geo-kpi-grid">
-            <GeoKPICard label="Countries with activity" value={geography.countries_reached} sub="Unique countries with activity" delta={0} />
-            <GeoKPICard label="Cities with activity" value={geography.cities_reached} sub="Unique cities with activity" delta={0} />
-            <GeoKPICard label="Top country" value={geography.top_country.code} sub={geography.top_country.visits + " visits · " + number(geography.top_country.downloads) + " downloads"} delta={0} />
-            <GeoKPICard label="Top city" value={geography.top_city.city} sub={geography.top_city.country + " · " + geography.top_city.visits + " visits"} delta={0} />
+            <GeoKPICard label="Countries with activity" value={geography.countries_reached} sub="Unique countries with activity" />
+            <GeoKPICard label="Cities with activity" value={geography.cities_reached} sub="Unique cities with activity" />
+            <GeoKPICard label="Top country" value={geography.top_country.code} sub={geography.top_country.visits + " visits · " + number(geography.top_country.downloads) + " downloads"} />
+            <GeoKPICard label="Top city" value={geography.top_city.city} sub={geography.top_city.country + " · " + geography.top_city.visits + " visits"} />
           </div>
 
           <div className="admin-geo-controls">
