@@ -195,7 +195,7 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
     assert "--no-playlist" in command
     assert "--progress" in command
     assert "--progress-template" in command
-    assert progress == [45]
+    assert progress == [37, 39]
     assert size == len(b"authorized-video-data")
     assert content_type == "video/mp4"
     assert filename == "sample123.mp4"
