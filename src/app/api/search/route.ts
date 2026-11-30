@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { backendUrl } from "@/lib/backend-url";
 import { NextRequest, NextResponse } from "next/server";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 import { geoHeaders } from "@/lib/geo-headers";
@@ -28,7 +29,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "Enter a video URL up to 2,048 characters long." }, { status: 422 });
   }
 
-  const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   const existingToken = request.cookies.get("awrlod_client")?.value || "";
   const clientToken = /^[A-Za-z0-9_-]{16,128}$/.test(existingToken)
     ? existingToken
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const backendUrl = new URL("/api/v1/search", backendOrigin);
+    const backendUrl = backendUrl("/api/v1/search");
     const upstream = await fetch(backendUrl, {
       method: "POST",
       headers,
