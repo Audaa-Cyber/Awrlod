@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { backendUrl } from "@/lib/backend-url";
+import { getBackendUrl } from "@/lib/backend-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ detail: "Choose a 7, 30, or 90 day window." }, { status: 422 });
   }
   try {
-    const upstream = await fetch(backendUrl("/api/admin/analytics?days=" + days), {
+    const upstream = await fetch(getBackendUrl("/api/admin/analytics?days=" + days), {
       headers: { cookie: request.headers.get("cookie") || "" },
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
