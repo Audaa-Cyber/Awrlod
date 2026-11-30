@@ -58,6 +58,8 @@ Geographic analytics are aggregate-only and require a trusted edge provider. For
 
 Set the same independently generated `AWRLOD_GEO_PROXY_SECRET` in the Next.js and API service environments. The Next.js proxy sends it only on server-to-server API requests; the API records geography only when the token matches. If EthioDeploy does not provide Cloudflare edge headers or cannot keep the origin behind the trusted proxy, leave geographic analytics disabled rather than accepting spoofable location data. Missing city metadata simply means country-level reporting.
 
+Geographic `visits` are page-load counts, not unique people: Awrlod does not create visitor identities or retain per-person location histories. Search and download totals are aggregate events; a bulk download contributes one download event per successfully completed video. The dashboard intentionally labels page activity as visits to avoid implying unique-user tracking.
+
 ## 4. Worker egress is a hard requirement
 
 The yt-dlp extractor performs provider metadata requests in the API process and media downloads in the worker. Both containers need outbound HTTPS access. The application-level URL allowlist does **not** fully constrain yt-dlp's provider/CDN requests.
