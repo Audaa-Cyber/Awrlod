@@ -109,6 +109,7 @@ The site can prepare the verification meta tag and sitemap, but ownership verifi
 - [Admin console and analytics](docs/admin-console.md)
 - [Architecture](docs/architecture.md)
 - [Single-node deployment](docs/deployment.md)
+- [Vercel multi-service deployment](docs/vercel-services.md)
 - [API contract](docs/api-contract.md)
 - [Provider integration checklist](docs/provider-integration-checklist.md)
 - [UI design system](docs/ui-design-system.md)
