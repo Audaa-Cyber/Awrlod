@@ -267,9 +267,9 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
     # KPI cards for geographic section
     countries_reached = len(country_rows)
     cities_reached = len(city_rows)
-    total_visitors = sum(c["visitors"] for c in country_rows)
-    top_country = country_rows[0] if country_rows else {"code": "--", "visitors": 0, "downloads": 0, "searches": 0}
-    top_city = city_rows[0] if city_rows else {"city": "--", "country": "--", "visitors": 0, "downloads": 0, "searches": 0}
+    total_visits = sum(c["visits"] for c in country_rows)
+    top_country = country_rows[0] if country_rows else {"code": "--", "visits": 0, "downloads": 0, "searches": 0}
+    top_city = city_rows[0] if city_rows else {"city": "--", "country": "--", "visits": 0, "downloads": 0, "searches": 0}
 
     return {
         "window_days": days,
@@ -293,7 +293,7 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         "geography": {
             "countries_reached": countries_reached,
             "cities_reached": cities_reached,
-            "total_visitors": total_visitors,
+            "total_visits": total_visits,
             "top_country": top_country,
             "top_city": top_city,
             "countries": country_rows,
