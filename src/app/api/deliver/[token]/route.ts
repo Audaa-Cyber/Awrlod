@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "@/lib/backend-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,9 +12,8 @@ export async function GET(
   if (!/^[0-9a-f-]{36}\.\d+\.[a-f0-9]{64}$/.test(token)) {
     return NextResponse.json({ detail: "Download link is invalid or expired." }, { status: 404 });
   }
-  const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   try {
-    const target = new URL(`/api/v1/downloads/${token}`, backendOrigin);
+    const target = backendUrl(`/api/v1/downloads/${token}`);
     const upstream = await fetch(target, { cache: "no-store", signal: AbortSignal.timeout(60 * 60 * 1000) });
     if (!upstream.ok || !upstream.body) {
       return NextResponse.json({ detail: "Download link is invalid or the file has expired." }, { status: upstream.status || 404, headers: { "Cache-Control": "no-store" } });
