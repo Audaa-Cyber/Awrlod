@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { backendUrl } from "@/lib/backend-url";
 import { NextRequest, NextResponse } from "next/server";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 import { geoHeaders } from "@/lib/geo-headers";
@@ -17,14 +18,13 @@ export async function POST(request: NextRequest) {
   }
   const valid = body.items.every((item) => typeof item === "object" && item !== null && "url" in item && typeof item.url === "string" && item.url.trim().length > 0 && item.url.length <= 2048 && "format_id" in item && typeof item.format_id === "string" && item.format_id.length > 0 && item.format_id.length <= 128);
   if (!valid) return NextResponse.json({ detail: "Every video needs a valid link and selected format." }, { status: 422 });
-  const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   const existingToken = request.cookies.get("awrlod_client")?.value || "";
   const clientToken = /^[A-Za-z0-9_-]{16,128}$/.test(existingToken) ? existingToken : randomBytes(24).toString("hex");
   const headers: Record<string, string> = { "Content-Type": "application/json", "X-Awrlod-Client-Token": clientToken, ...geoHeaders(request) };
   const clientIp = request.headers.get("x-real-ip");
   if (clientIp && clientIp.length <= 64) headers["X-Real-IP"] = clientIp;
   try {
-    const upstream = await fetch(new URL("/api/v1/bulk-downloads", backendOrigin), {
+    const upstream = await fetch(backendUrl("/api/v1/bulk-downloads"), {
       method: "POST",
       headers,
       body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(60000),
