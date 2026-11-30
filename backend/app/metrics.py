@@ -175,10 +175,9 @@ class MetricsService:
             if row["metric"] != "geo_country":
                 continue
             code = row["dimension"].upper() if row["dimension"] else "UNKNOWN"
-            count = int(row["count"])
             total_value = int(row["total_value"])
             if code not in countries:
-                countries[code] = {"code": code, "visitors": 0, "downloads": 0, "searches": 0}
+                countries[code] = {"code": code, "visits": 0, "downloads": 0, "searches": 0}
             # total_value holds the event count; the platform field records the kind.
             kind = (row["platform"] or "").lower()
             if kind == "search":
@@ -186,9 +185,9 @@ class MetricsService:
             elif kind == "download":
                 countries[code]["downloads"] += total_value
             else:
-                countries[code]["visitors"] += total_value
+                countries[code]["visits"] += total_value
         result = list(countries.values())
-        result.sort(key=lambda x: x["visitors"], reverse=True)
+        result.sort(key=lambda x: x["visits"], reverse=True)
         return result
 
     def geo_city_breakdown(self, *, days: int = 30, now_epoch: float | None = None) -> list[dict[str, Any]]:
@@ -206,16 +205,16 @@ class MetricsService:
             count = int(row["count"])
             total_value = int(row["total_value"])
             if key not in cities:
-                cities[key] = {"country": country, "city": city, "visitors": 0, "downloads": 0, "searches": 0}
+                cities[key] = {"country": country, "city": city, "visits": 0, "downloads": 0, "searches": 0}
             kind = (row["platform"] or "").lower()
             if kind == "search":
                 cities[key]["searches"] += total_value
             elif kind == "download":
                 cities[key]["downloads"] += total_value
             else:
-                cities[key]["visitors"] += total_value
+                cities[key]["visits"] += total_value
         result = list(cities.values())
-        result.sort(key=lambda x: x["visitors"], reverse=True)
+        result.sort(key=lambda x: x["visits"], reverse=True)
         return result
 
 
