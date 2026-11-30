@@ -171,3 +171,30 @@ def test_job_database_file_is_private_on_posix(tmp_path):
     make_store(tmp_path)
     mode = stat.S_IMODE((tmp_path / "jobs.sqlite3").stat().st_mode)
     assert mode == 0o600
+
+def test_geographic_metadata_survives_job_claim(tmp_path):
+    store = make_store(tmp_path)
+    job_id = store.create(
+        "owner-hash", "youtube", "format-720", "https://youtu.be/example",
+        "quota-reservation-geo", now=1000, country="ET", city="Addis Ababa",
+    )
+    job = store.get_owned(job_id, "owner-hash")
+    assert job is not None
+    assert (job.country, job.city) == ("ET", "Addis Ababa")
+
+    claimed = store.claim_next("worker-geo", now=1001)
+    assert claimed is not None
+    assert (claimed.country, claimed.city) == ("ET", "Addis Ababa")
+
+
+def test_existing_job_database_migrates_geographic_columns(tmp_path):
+    store = make_store(tmp_path)
+    database = tmp_path / "jobs.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute("ALTER TABLE download_jobs DROP COLUMN city")
+        db.execute("ALTER TABLE download_jobs DROP COLUMN country")
+
+    migrated = JobStore(str(database), Fernet.generate_key().decode())
+    with sqlite3.connect(database) as db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(download_jobs)")}
+    assert {"country", "city"}.issubset(columns)
