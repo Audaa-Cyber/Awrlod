@@ -409,9 +409,22 @@ class YtDlpAdapter(PlatformAdapter):
             expected_streams = {video_id}
             if audio_id:
                 expected_streams.add(audio_id)
-            stream_progress: dict[str, tuple[int, int]] = {}
+            stream_weights: dict[str, float] = {}
+            for stream_id in expected_streams:
+                stream_info = next(
+                    (item for item in info.get("formats", []) if isinstance(item, dict) and item.get("format_id") == stream_id),
+                    {},
+                )
+                raw_size = stream_info.get("filesize") or stream_info.get("filesize_approx")
+                stream_weights[stream_id] = (
+                    float(raw_size) if type(raw_size) in (int, float) and raw_size > 0 else 1.0
+                )
+            total_stream_weight = sum(stream_weights.values())
+            stream_progress: dict[str, float] = {}
+            last_progress = -1
 
             async def read_progress() -> None:
+                nonlocal last_progress
                 if process is None or process.stderr is None:
                     return
                 while True:
@@ -427,10 +440,16 @@ class YtDlpAdapter(PlatformAdapter):
                         percent_value = float(match.group(2))
                         if stream_id in expected_streams and 0 <= percent_value <= 100:
                             stream_progress[stream_id] = percent_value
-                            # yt-dlp reports video and audio streams independently.
-                            # Do not wait for byte totals that some extractors omit.
-                            percent = max(0, min(99, int(sum(stream_progress.values()) / len(expected_streams))))
-                            await progress_callback(percent)
+                            # Combine independent streams by their known file sizes.
+                            # If a provider omits a size, that stream receives equal weight.
+                            downloaded_weight = sum(
+                                stream_weights[key] * stream_progress.get(key, 0.0) / 100
+                                for key in expected_streams
+                            )
+                            percent = max(0, min(99, int(downloaded_weight / total_stream_weight * 100)))
+                            if percent > last_progress:
+                                last_progress = percent
+                                await progress_callback(percent)
 
             try:
                 await asyncio.wait_for(
