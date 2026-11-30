@@ -38,11 +38,11 @@ type Analytics = {
   geography?: {
     countries_reached: number;
     cities_reached: number;
-    total_visitors: number;
-    top_country: { code: string; visitors: number; downloads: number; searches: number };
-    top_city: { city: string; country: string; visitors: number; downloads: number; searches: number };
-    countries: { code: string; visitors: number; downloads: number; searches: number }[];
-    cities: { country: string; city: string; visitors: number; downloads: number; searches: number }[];
+    total_visits: number;
+    top_country: { code: string; visits: number; downloads: number; searches: number };
+    top_city: { city: string; country: string; visits: number; downloads: number; searches: number };
+    countries: { code: string; visits: number; downloads: number; searches: number }[];
+    cities: { country: string; city: string; visits: number; downloads: number; searches: number }[];
   };
 };
 
@@ -112,8 +112,8 @@ function Donut({ items }: { items: Analytics["platforms"] }) {
 
 /* ---------- Geographic Analytics Components ---------- */
 
-type GeoCountry = { code: string; visitors: number; downloads: number; searches: number };
-type GeoCity = { country: string; city: string; visitors: number; downloads: number; searches: number };
+type GeoCountry = { code: string; visits: number; downloads: number; searches: number };
+type GeoCity = { country: string; city: string; visits: number; downloads: number; searches: number };
 
 function GeoKPICard({ label, value, sub, delta }: { label: string; value: number | string; sub: string; delta: number }) {
   const up = delta > 0;
@@ -197,7 +197,7 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
   view: "dots" | "heat";
   onSelect?: (code: string) => void;
 }) {
-  const maxVisitors = Math.max(1, ...countries.map((c) => c.visitors));
+  const maxVisits = Math.max(1, ...countries.map((c) => c.visits));
   const plotted = countries.filter((c) => COUNTRY_CENTROIDS[c.code]);
   const hasData = plotted.length > 0;
 
@@ -227,7 +227,7 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
 
           {view === "heat" && plotted.map((country) => {
             const pos = COUNTRY_CENTROIDS[country.code];
-            const ratio = country.visitors / maxVisitors;
+            const ratio = country.visits / maxVisits;
             const radius = 16 + ratio * 56;
             return (
               <circle
@@ -239,7 +239,7 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
                 className={`admin-map-heat${highlightCode === country.code ? " is-selected" : ""}`}
                 role="button"
                 tabIndex={0}
-                aria-label={`${country.code}, ${number(country.visitors)} visitors`}
+                aria-label={`${country.code}, ${number(country.visits)} visits`}
                 onClick={() => onSelect?.(country.code)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -248,14 +248,14 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
                   }
                 }}
               >
-                <title>{`${country.code}: ${number(country.visitors)} visitors`}</title>
+                <title>{`${country.code}: ${number(country.visits)} visits`}</title>
               </circle>
             );
           })}
 
           {view === "dots" && plotted.map((country) => {
             const pos = COUNTRY_CENTROIDS[country.code];
-            const ratio = country.visitors / maxVisitors;
+            const ratio = country.visits / maxVisits;
             const radius = 4 + ratio * 11;
             const selected = highlightCode === country.code;
             return (
@@ -269,7 +269,7 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
                 className={`admin-map-dot${selected ? " is-selected" : ""}`}
                 role="button"
                 tabIndex={0}
-                aria-label={`${country.code}, ${number(country.visitors)} visitors`}
+                aria-label={`${country.code}, ${number(country.visits)} visits`}
                 onClick={() => onSelect?.(country.code)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -278,7 +278,7 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
                   }
                 }}
               >
-                <title>{`${country.code}: ${number(country.visitors)} visitors`}</title>
+                <title>{`${country.code}: ${number(country.visits)} visits`}</title>
               </circle>
             );
           })}
@@ -292,8 +292,8 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
         )}
         <div className="admin-map-legend">
           <span className="admin-legend-dot" style={{ background: "#4fd1c5" }} />
-          <span>{view === "heat" ? "Low to high visitor density" : "Visitors"}</span>
-          <span className="admin-legend-max">{hasData ? `${number(maxVisitors)} max` : "—"}</span>
+          <span>{view === "heat" ? "Low to high visitor density" : "Visits"}</span>
+          <span className="admin-legend-max">{hasData ? `${number(maxVisits)} max` : "—"}</span>
         </div>
       </div>
     </article>
@@ -306,7 +306,7 @@ function TopLocationsTable({ countries, cities }: { countries: GeoCountry[]; cit
     return {
       country: c.code,
       city: city?.city || "—",
-      visitors: c.visitors,
+      visits: c.visits,
       searches: c.searches,
       downloads: c.downloads,
       rank: i + 1,
@@ -318,7 +318,7 @@ function TopLocationsTable({ countries, cities }: { countries: GeoCountry[]; cit
       <div className="admin-panel-heading">
         <div>
           <h2>Top locations</h2>
-          <p>Visitor and download activity by country and top city</p>
+          <p>Visits, searches, and downloads by country and top city</p>
         </div>
       </div>
       <div className="admin-table-wrap">
@@ -327,7 +327,7 @@ function TopLocationsTable({ countries, cities }: { countries: GeoCountry[]; cit
             <tr>
               <th>#</th>
               <th>Country / City</th>
-              <th>Visitors</th>
+              <th>Visits</th>
               <th>Searches</th>
               <th>Downloads</th>
             </tr>
@@ -337,7 +337,7 @@ function TopLocationsTable({ countries, cities }: { countries: GeoCountry[]; cit
               <tr key={row.country + "-" + row.city} className="admin-table-row hover:admin-table-row-hover">
                 <td>{row.rank}</td>
                 <td>{row.country} / {row.city}</td>
-                <td>{number(row.visitors)}</td>
+                <td>{number(row.visits)}</td>
                 <td>{number(row.searches)}</td>
                 <td>{number(row.downloads)}</td>
               </tr>
@@ -352,7 +352,8 @@ function TopLocationsTable({ countries, cities }: { countries: GeoCountry[]; cit
 
 function CountryDrilldown({ countries, cities, selectedCode }: { countries: GeoCountry[]; cities: GeoCity[]; selectedCode?: string }) {
   const selected = countries.find((c) => c.code === selectedCode);
-  const cityRows = cities.filter((c) => c.country === selectedCode).slice(0, 8);
+  const countryCities = cities.filter((c) => c.country === selectedCode);
+  const cityRows = countryCities.slice(0, 8);
 
   if (!selected) return null;
 
@@ -366,7 +367,7 @@ function CountryDrilldown({ countries, cities, selectedCode }: { countries: GeoC
       </div>
       <div className="admin-drilldown-stats">
         <div className="admin-drilldown-stat">
-          <span>Visitors</span><strong>{number(selected.visitors)}</strong>
+          <span>Visits</span><strong>{number(selected.visits)}</strong>
         </div>
         <div className="admin-drilldown-stat">
           <span>Searches</span><strong>{number(selected.searches)}</strong>
@@ -375,24 +376,24 @@ function CountryDrilldown({ countries, cities, selectedCode }: { countries: GeoC
           <span>Downloads</span><strong>{number(selected.downloads)}</strong>
         </div>
         <div className="admin-drilldown-stat">
-          <span>Cities</span><strong>{cityRows.length}</strong>
+          <span>Cities</span><strong>{countryCities.length}</strong>
         </div>
       </div>
       <div className="admin-table-wrap">
         <table className="admin-locations-table">
           <thead>
-            <tr><th>City</th><th>Visitors</th><th>Searches</th><th>Downloads</th></tr>
+            <tr><th>City</th><th>Visits</th><th>Searches</th><th>Downloads</th></tr>
           </thead>
           <tbody>
             {cityRows.map((c) => (
               <tr key={c.city} className="admin-table-row hover:admin-table-row-hover">
                 <td>{c.city}</td>
-                <td>{number(c.visitors)}</td>
+                <td>{number(c.visits)}</td>
                 <td>{number(c.searches)}</td>
                 <td>{number(c.downloads)}</td>
               </tr>
             ))}
-            {cityRows.length === 0 && <tr><td colSpan={3} className="admin-table-empty">No city-level data available.</td></tr>}
+            {cityRows.length === 0 && <tr><td colSpan={4} className="admin-table-empty">No city-level data available.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -523,7 +524,7 @@ export default function AdminPage() {
 
       <div className="admin-content">
         <div className="admin-page-heading">
-          <div><div className="admin-eyebrow">CONTROL CENTER / {section.toUpperCase()}</div><h1>{section === "overview" ? "Overview" : nav.find((item) => item.id === section)?.label}</h1><p>{section === "overview" ? "A clear view of product activity and service health." : section === "analytics" ? "Understand usage patterns without tracking individual visitors." : section === "operations" ? "Monitor the download pipeline and temporary resources." : section === "privacy" ? "Verify the privacy boundaries built into Awrlod." : "Review the environment configuration required by the service."}</p></div>
+          <div><div className="admin-eyebrow">CONTROL CENTER / {section.toUpperCase()}</div><h1>{section === "overview" ? "Overview" : nav.find((item) => item.id === section)?.label}</h1><p>{section === "overview" ? "A clear view of product activity and service health." : section === "analytics" ? "Understand usage patterns without tracking individual visits." : section === "operations" ? "Monitor the download pipeline and temporary resources." : section === "privacy" ? "Verify the privacy boundaries built into Awrlod." : "Review the environment configuration required by the service."}</p></div>
           <div className="admin-heading-actions"><label className="admin-range-label">REPORTING PERIOD<select value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select><ChevronDown size={14} /></label><button className="admin-refresh-button" onClick={() => void loadData(days)}><RefreshCw size={14} /> Refresh</button></div>
         </div>
 
@@ -566,7 +567,7 @@ export default function AdminPage() {
               { label: "Raw video URLs in analytics", present: data.privacy.raw_urls_stored_in_analytics },
               { label: "IP addresses in analytics", present: data.privacy.ip_addresses_stored_in_analytics },
             ] as { label: string; present: boolean }[]).map(({ label, present }) => <div className="admin-privacy-row" key={label}><span>{label}</span><strong className={present ? "health-warn" : "health-ok"}>{present ? "Present" : "Not stored"}</strong></div>)}</article>
-          <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Data boundaries</h2><p>Keep product insights separate from security processing</p></div></div><ul className="admin-notes"><li>No names, emails, accounts, or advertising profiles are collected by the downloader.</li><li>Submitted URLs and provider video identifiers are not analytics dimensions.</li><li>Temporary job data exists only to process and deliver the requested file, then expires.</li><li>Short-lived quota and security controls are not visitor analytics.</li><li>Page views are page-load counts, not unique people or verified daily visitors.</li></ul></article>
+          <article className="admin-panel"><div className="admin-panel-heading"><div><h2>Data boundaries</h2><p>Keep product insights separate from security processing</p></div></div><ul className="admin-notes"><li>No names, emails, accounts, or advertising profiles are collected by the downloader.</li><li>Submitted URLs and provider video identifiers are not analytics dimensions.</li><li>Temporary job data exists only to process and deliver the requested file, then expires.</li><li>Short-lived quota and security controls are not visitor analytics.</li><li>Page views are page-load counts, not unique people or verified daily visits.</li></ul></article>
         </div>}
 
         {data && section === "settings" && <div className="admin-settings-grid">
@@ -578,10 +579,10 @@ export default function AdminPage() {
         {/* GEOGRAPHY SECTION */}
         {data && section === "geography" && geography && <>
           <div className="admin-geo-kpi-grid">
-            <GeoKPICard label="Countries reached" value={geography.countries_reached} sub="Unique countries with activity" delta={0} />
-            <GeoKPICard label="Cities reached" value={geography.cities_reached} sub="Unique cities with activity" delta={0} />
-            <GeoKPICard label="Top country" value={geography.top_country.code} sub={geography.top_country.visitors + " visitors · " + number(geography.top_country.downloads) + " downloads"} delta={0} />
-            <GeoKPICard label="Top city" value={geography.top_city.city} sub={geography.top_city.country + " · " + geography.top_city.visitors + " visitors"} delta={0} />
+            <GeoKPICard label="Countries with activity" value={geography.countries_reached} sub="Unique countries with activity" delta={0} />
+            <GeoKPICard label="Cities with activity" value={geography.cities_reached} sub="Unique cities with activity" delta={0} />
+            <GeoKPICard label="Top country" value={geography.top_country.code} sub={geography.top_country.visits + " visits · " + number(geography.top_country.downloads) + " downloads"} delta={0} />
+            <GeoKPICard label="Top city" value={geography.top_city.city} sub={geography.top_city.country + " · " + geography.top_city.visits + " visits"} delta={0} />
           </div>
 
           <div className="admin-geo-controls">
