@@ -143,52 +143,35 @@ def resolve_client_ip(request: Request) -> str:
         return str(peer_ip)
 
 
-_GEO_COUNTRY_HEADERS = (
-    "cf-ipcountry",
-    "x-vercel-ip-country",
-    "x-geo-country",
-    "x-country-code",
-    "cloudfront-viewer-country",
-)
-_GEO_CITY_HEADERS = (
-    "cf-ipcity",
-    "x-vercel-ip-city",
-    "x-geo-city",
-    "x-city",
-)
 _GEO_COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
 _GEO_UNKNOWN_COUNTRIES = {"XX", "T1"}
 
 
 def geo_from_request(request: Request) -> tuple[str, str] | None:
-    """Read coarse country/city from CDN or reverse-proxy geo headers.
+    """Read coarse Cloudflare geolocation only from the authenticated web proxy.
 
-    The visitor IP is never read, stored, or forwarded: only the aggregate
-    country code (and optional city label) supplied by the trusted ingress is
-    used. Unknown or malformed values are ignored.
+    The Next.js proxy adds a shared server-to-server token and forwards only
+    Cloudflare's edge geolocation headers. Arbitrary x-geo-* and browser-
+    supplied location headers are deliberately ignored. No IP address is
+    stored in analytics; if trusted geo metadata is unavailable, no geo event
+    is recorded.
     """
-    country = ""
-    for name in _GEO_COUNTRY_HEADERS:
-        value = (request.headers.get(name) or "").strip().upper()
-        if _GEO_COUNTRY_RE.fullmatch(value) and value not in _GEO_UNKNOWN_COUNTRIES:
-            country = value
-            break
-    if not country:
+    expected_secret = os.getenv("AWRLOD_GEO_PROXY_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-awrlod-geo-proxy-token", "")
+    if len(expected_secret) < 32 or not hmac.compare_digest(expected_secret, supplied_secret):
         return None
 
-    city = ""
-    for name in _GEO_CITY_HEADERS:
-        value = (request.headers.get(name) or "").strip()
-        if not value:
-            continue
-        city = unquote(value)
+    country = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    if not _GEO_COUNTRY_RE.fullmatch(country) or country in _GEO_UNKNOWN_COUNTRIES:
+        return None
+
+    city = (request.headers.get("cf-ipcity") or "").strip()
+    if city:
+        city = unquote(city[:128])
         city = unicodedata.normalize("NFKD", city).encode("ascii", "ignore").decode("ascii")
         city = re.sub(r"[^A-Za-z0-9 _-]+", " ", city)
-        city = re.sub(r"\s+", " ", city).strip()
-        if city:
-            break
+        city = re.sub(r"\\s+", " ", city).strip()
     return country, city[:48]
-
 
 def _record_geo(country: str, city: str, kind: str) -> None:
     """Record one aggregate geo event; never called with an IP address."""
