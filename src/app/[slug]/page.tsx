@@ -28,13 +28,11 @@ export async function generateMetadata({
       description: platform.description,
       url: canonical,
       siteName: "Awrlod",
-      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: platform.title }],
     },
     twitter: {
-      card: "summary_large_image",
+      card: "summary",
       title: platform.title + " | Awrlod",
       description: platform.description,
-      images: ["/twitter-image"],
     },
   };
 }
