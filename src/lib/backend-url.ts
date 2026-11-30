@@ -4,7 +4,7 @@
  * Vercel injects AWRLOD_BACKEND_URL through the app -> backend service binding.
  * AWRLOD_API_URL remains supported for the existing Docker Compose deployment.
  */
-export function backendUrl(path: string): URL {
+export function getBackendUrl(path: string): URL {
   const origin =
     process.env.AWRLOD_BACKEND_URL?.trim() ||
     process.env.AWRLOD_API_URL?.trim() ||
