@@ -24,9 +24,13 @@ The FastAPI entrypoint is `app.main:app`, relative to the `backend/` service roo
    - `AWRLOD_JOB_OWNER_SECRET`
    - `AWRLOD_DOWNLOAD_TOKEN_SECRET`
    - `AWRLOD_JOB_ENCRYPTION_KEY`
+   - `AWRLOD_ADMIN_USERNAME`
+   - `AWRLOD_ADMIN_PASSWORD` (at least 16 characters)
+   - `AWRLOD_ADMIN_SESSION_SECRET` (a separate random secret of at least 32 bytes)
    - `AWRLOD_GEO_PROXY_SECRET` (optional; must be the same secret used by the Next.js app if geographic analytics are enabled)
    - `AWRLOD_YTDLP_ENABLED_PLATFORMS` (leave empty until each provider's permission review is complete)
    - `AWRLOD_YOUTUBE_WRITTEN_APPROVAL` (keep `false` unless the required prior written approval has actually been obtained)
+   - `AWRLOD_TRUSTED_PROXY_IPS` only if the deployment's verified proxy peer addresses are known and stable. Do not guess these values; without a trusted proxy configuration, IP-based quotas need a dedicated trusted client-IP strategy.
 4. Add the app-only environment variables to the **app** service as needed, including `NEXT_PUBLIC_SITE_URL` and the same `AWRLOD_GEO_PROXY_SECRET` if geo forwarding is enabled.
 5. Do not set `AWRLOD_BACKEND_URL` yourself. Vercel supplies it from the declared service binding.
 6. Deploy a Preview first and verify the homepage and Next.js route-handler responses. Check the logs for both services.
