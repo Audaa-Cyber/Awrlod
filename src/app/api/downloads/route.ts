@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { backendUrl } from "@/lib/backend-url";
+import { getBackendUrl } from "@/lib/backend-url";
 import { NextRequest, NextResponse } from "next/server";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 import { geoHeaders } from "@/lib/geo-headers";
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
   if (clientIp && clientIp.length <= 64) headers["X-Real-IP"] = clientIp;
 
   try {
-    const upstream = await fetch(backendUrl("/api/v1/downloads"), {
+    const upstream = await fetch(getBackendUrl("/api/v1/downloads"), {
       method: "POST",
       headers,
       body: JSON.stringify({ url: body.url, format_id: body.format_id }),
