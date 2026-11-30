@@ -170,7 +170,7 @@ def geo_from_request(request: Request) -> tuple[str, str] | None:
         city = unquote(city[:128])
         city = unicodedata.normalize("NFKD", city).encode("ascii", "ignore").decode("ascii")
         city = re.sub(r"[^A-Za-z0-9 _-]+", " ", city)
-        city = re.sub(r"\\s+", " ", city).strip()
+        city = re.sub(r"\s+", " ", city).strip()
     return country, city[:48]
 
 def _record_geo(country: str, city: str, kind: str) -> None:
