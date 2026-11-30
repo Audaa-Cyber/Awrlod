@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "@/lib/backend-url";
 import { geoHeaders } from "@/lib/geo-headers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   try {
-    await fetch(new URL("/api/v1/metrics/page-view", backendOrigin), {
+    await fetch(backendUrl("/api/v1/metrics/page-view"), {
       method: "POST",
       headers: geoHeaders(request),
       cache: "no-store",
