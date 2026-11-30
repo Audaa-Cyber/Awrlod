@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendUrl } from "@/lib/backend-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  const origin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   try {
-    const upstream = await fetch(new URL("/api/admin/logout", origin), {
+    const upstream = await fetch(getBackendUrl("/api/admin/logout"), {
       method: "POST",
       headers: { cookie: request.headers.get("cookie") || "" },
       cache: "no-store",
