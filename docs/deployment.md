@@ -31,10 +31,10 @@ Leave `AWRLOD_YTDLP_ENABLED_PLATFORMS` empty until the permission and terms revi
 Requirements: Docker Engine and the Docker Compose plugin.
 
 ```bash
-docker compose build
-docker compose up -d
-docker compose ps
-docker compose logs -f web api worker
+docker compose --env-file .env.production build
+docker compose --env-file .env.production up -d
+docker compose --env-file .env.production ps
+docker compose --env-file .env.production logs -f web api worker
 ```
 
 The web app listens on `127.0.0.1:3000`. The API is not published to the host; only the web container can reach it over the private Compose network. The API and worker share the persistent `awrlod-data` volume.
