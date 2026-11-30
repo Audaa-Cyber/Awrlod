@@ -292,7 +292,7 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
         )}
         <div className="admin-map-legend">
           <span className="admin-legend-dot" style={{ background: "#4fd1c5" }} />
-          <span>{view === "heat" ? "Low to high visitor density" : "Visits"}</span>
+          <span>{view === "heat" ? "Low to high visit density" : "Visits"}</span>
           <span className="admin-legend-max">{hasData ? `${number(maxVisits)} max` : "—"}</span>
         </div>
       </div>
@@ -342,7 +342,7 @@ function TopLocationsTable({ countries, cities }: { countries: GeoCountry[]; cit
                 <td>{number(row.downloads)}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={4} className="admin-table-empty">No country activity recorded yet.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={5} className="admin-table-empty">No country activity recorded yet.</td></tr>}
           </tbody>
         </table>
       </div>
