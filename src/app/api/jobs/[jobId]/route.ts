@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { backendUrl } from "@/lib/backend-url";
+import { getBackendUrl } from "@/lib/backend-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export async function GET(
 
   try {
     const upstream = await fetch(
-      backendUrl("/api/v1/jobs/" + encodeURIComponent(jobId)),
+      getBackendUrl("/api/v1/jobs/" + encodeURIComponent(jobId)),
       {
         headers: { "X-Awrlod-Client-Token": clientToken },
         cache: "no-store",
