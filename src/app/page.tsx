@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { siFacebook, siInstagram, siTiktok, siX, siYoutube } from "simple-icons";
 import { Check, ChevronDown, Clipboard, Download, Link2, LockKeyhole, Menu, Moon, Search, Sun, Zap, X as CloseIcon } from "lucide-react";
+import { parseJobErrorCode, parseResponseError, networkError, timeoutError, detailMessage, type UserError } from "@/lib/errors";
 
 type PlatformId = "youtube" | "tiktok" | "instagram" | "facebook" | "x";
 type Theme = "dark" | "light";
@@ -59,6 +60,18 @@ function formatFileSize(bytes: number | null): string {
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
+
+function jobErrorForCode(code?: string | null): { message: string; action: string } {
+  if (!code) {
+    return {
+      message: "Something went wrong while processing your download.",
+      action: "Please try again.",
+    };
+  }
+  const error = parseJobErrorCode(code);
+  return { message: error.message, action: error.action };
+}
+
 const platforms = [
   { id: "youtube", name: "YouTube", icon: siYoutube, color: "#ff0033" },
   { id: "tiktok", name: "TikTok", icon: siTiktok, color: "currentColor" },
@@ -134,26 +147,46 @@ export default function Home() {
 
   const activeJobId = downloadJob?.job_id;
   const activeJobStatus = downloadJob?.status;
+  const [retryCount, setRetryCount] = useState(0);
   useEffect(() => {
     if (!activeJobId || activeJobStatus === "completed" || activeJobStatus === "failed" || activeJobStatus === "expired") return;
     let active = true;
+    let consecutiveErrors = 0;
     const poll = async () => {
+      if (!active) return;
       try {
         const response = await fetch("/api/jobs/" + encodeURIComponent(activeJobId), { cache: "no-store" });
         const payload = (await response.json()) as DownloadJobPayload;
         if (!response.ok) {
-          if (active) setDownloadError(payload.detail || "Could not check download progress.");
+          consecutiveErrors += 1;
+          if (active) {
+            const parsed = await parseResponseError(response).catch(() => null);
+            setDownloadError(parsed?.userError.message || "Could not check download progress.");
+          }
+          if (consecutiveErrors >= 8) {
+            if (active) setDownloadError("Could not reach the download service. Search again to create a new download.");
+            return;
+          }
           return;
         }
-        if (active) { setDownloadJob(payload); setDownloadError(""); }
+        consecutiveErrors = 0;
+        if (active) { setDownloadJob(payload); setDownloadError(""); setRetryCount(0); }
       } catch {
-        if (active) setDownloadError("Connection interrupted while checking download progress.");
+        consecutiveErrors += 1;
+        if (active) {
+          const userError = networkError();
+          setDownloadError(userError.message);
+        }
+        if (consecutiveErrors >= 8) {
+          if (active) setDownloadError("Could not reach the download service. Search again to create a new download.");
+          return;
+        }
       }
     };
     void poll();
     const timer = window.setInterval(() => void poll(), 2000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [activeJobId, activeJobStatus]);
+  }, [activeJobId, activeJobStatus, retryCount]);
   async function searchLink() {
     const value = url.trim();
     if (!value) { setResult("invalid"); setApiMessage("Paste a video link before searching."); return; }
@@ -167,7 +200,11 @@ export default function Home() {
         message?: string;
         detail?: string;
       };
-      if (!response.ok) { setResult(response.status === 422 ? "invalid" : "error"); setApiMessage(payload.detail || "The request could not be completed. Try again."); return; }
+      if (!response.ok) {
+        setResult(response.status === 422 ? "invalid" : "error");
+        setApiMessage(detailMessage(payload.detail) || "The request could not be completed. Try again.");
+        return;
+      }
       if (payload.platform && platforms.some((item) => item.id === payload.platform)) {
         setDetected(payload.platform);
         if (payload.platform !== platform) {
@@ -191,7 +228,7 @@ export default function Home() {
         const searchPayload = (await searchResponse.json()) as SearchPayload & { detail?: string };
         if (!searchResponse.ok) {
           setResult(searchResponse.status === 503 ? "unavailable" : "error");
-          setApiMessage(searchPayload.detail || "Video details could not be retrieved.");
+          setApiMessage(detailMessage(searchPayload.detail) || "Video details could not be retrieved.");
           return;
         }
         setSearchData(searchPayload);
@@ -202,13 +239,10 @@ export default function Home() {
         return;
       }
       setResult("error"); setApiMessage("The API returned an unexpected response.");
-    } catch (error) {
+    } catch {
+      const userError = networkError();
       setResult("error");
-      setApiMessage(
-        error instanceof Error
-          ? "The request failed: " + error.message
-          : "The app could not reach its API route. Restart the Next.js server and try again.",
-      );
+      setApiMessage(userError.message);
     }
   }
   async function startDownload() {
@@ -226,12 +260,13 @@ export default function Home() {
       });
       const payload = (await response.json()) as DownloadJobPayload;
       if (!response.ok) {
-        setDownloadError(payload.detail || "Could not create the download job.");
+        setDownloadError(detailMessage(payload.detail) || "Could not create the download job.");
         return;
       }
       setDownloadJob(payload);
     } catch {
-      setDownloadError("The download service could not be reached.");
+      const userError = networkError();
+      setDownloadError(userError.message);
     }
   }
 
@@ -252,7 +287,7 @@ export default function Home() {
         return { key: String(index) + "-" + link, url: link, metadata: searched.metadata, formats: searched.formats, selectedFormatId: searched.formats[0].format_id };
       }));
       setBulkItems(results);
-    } catch (error) { setBulkError(error instanceof Error ? error.message : "Could not inspect all links."); }
+    } catch { setBulkError("Could not inspect all links. Please try again."); }
     finally { setBulkSearching(false); }
   }
 
@@ -262,9 +297,12 @@ export default function Home() {
     try {
       const response = await fetch("/api/bulk-downloads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: bulkItems.map((item) => ({ url: item.url, format_id: item.selectedFormatId })) }) });
       const payload = await response.json() as DownloadJobPayload;
-      if (!response.ok) { setBulkError(payload.detail || "Could not create the bulk download."); return; }
+      if (!response.ok) { setBulkError(detailMessage(payload.detail) || "Could not create the bulk download."); return; }
       setDownloadJob(payload);
-    } catch { setBulkError("The bulk download service could not be reached."); }
+    } catch {
+      const userError = networkError();
+      setBulkError(userError.message);
+    }
   }
   async function pasteLink() {
     try {
@@ -272,6 +310,10 @@ export default function Home() {
       if (value) { setUrl(value.trim()); resetResult(); document.getElementById("video-url")?.focus(); }
     } catch { setApiMessage("Clipboard access is unavailable. Paste your link directly into the field."); }
   }
+
+  const downloadJobFailed = downloadJob?.status === "failed" && downloadJob.error_code
+    ? jobErrorForCode(downloadJob.error_code)
+    : null;
 
   return (
     <main className={"site-shell " + (light ? "theme-light" : "theme-dark")}>
@@ -363,7 +405,7 @@ export default function Home() {
               {downloadJob && bulkItems.length > 0 && <div className="download-job-status" role="status" aria-live="polite">
                 {(downloadJob.status === "queued" || downloadJob.status === "processing") && "Processing"}
                 {downloadJob.status === "completed" && "Your ZIP download is starting."}
-                {downloadJob.status === "failed" && "The bulk download could not be completed. " + (downloadJob.error_code || "")}
+                {downloadJob.status === "failed" && downloadJobFailed && <span>{downloadJobFailed.message} {downloadJobFailed.action}</span>}
               </div>}
             </div>}
             {!bulkMode && <div className="feedback-row" id="search-feedback" role="status" aria-live="polite">
@@ -398,7 +440,7 @@ export default function Home() {
                       {downloadJob.status === "queued" && "Waiting for a download worker…"}
                       {downloadJob.status === "processing" && (typeof downloadJob.progress_percent === "number" && downloadJob.progress_percent > 0 ? "Downloading · " + downloadJob.progress_percent + "%" : "Connecting to source and preparing download…")}
                       {downloadJob.status === "completed" && "Your download is starting."}
-                      {downloadJob.status === "failed" && "The download could not be completed. " + (downloadJob.error_code || "")}
+                      {downloadJob.status === "failed" && downloadJobFailed && <span>{downloadJobFailed.message} {downloadJobFailed.action}</span>}
                       {downloadJob.status === "expired" && "This download job has expired. Search again to create a new one."}
                     </div>
                     {(downloadJob.status === "queued" || downloadJob.status === "processing") && <div className={"download-progress-track " + (((downloadJob.progress_percent || 0) <= 0) ? "is-indeterminate" : "")} role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={downloadJob.progress_percent || 0}>

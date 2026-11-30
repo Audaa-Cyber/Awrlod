@@ -11,7 +11,9 @@ import os
 import json
 import re
 import time
+import unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 from dotenv import load_dotenv
 
@@ -20,6 +22,34 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.errors import (
+    UserError,
+    from_exception,
+    from_internal,
+    http_detail,
+    MISSING_BROWSER_SESSION,
+    DUPLICATE_LINKS,
+    PLATFORM_NOT_ENABLED,
+    PLATFORM_TOO_SLOW,
+    PLATFORM_EXTRACTION_FAILED,
+    PLATFORM_MISMATCH,
+    PLAYLIST_NOT_SUPPORTED,
+    METADATA_INCOMPLETE,
+    FORMAT_NO_LONGER_AVAILABLE,
+    QUOTA_NOT_CONFIGURED,
+    QUOTA_UNAVAILABLE,
+    SEARCH_LIMIT_REACHED,
+    DOWNLOAD_LIMIT_REACHED,
+    VIDEO_ALREADY_DOWNLOADED,
+    VIDEO_IN_PROGRESS,
+    JOB_STORAGE_UNAVAILABLE,
+    JOB_NOT_FOUND,
+    DOWNLOAD_DELIVERY_NOT_CONFIGURED,
+    DOWNLOAD_LINK_INVALID,
+    DOWNLOAD_LINK_USED,
+    DOWNLOAD_FILE_GONE,
+    UNEXPECTED_ERROR,
+)
 from app.platforms import PLATFORMS
 from app.jobs import JobConfigurationError, JobStore, backend_data_path
 from app.download_tokens import DownloadTokenError, issue_download_token, verify_download_token
@@ -113,13 +143,70 @@ def resolve_client_ip(request: Request) -> str:
         return str(peer_ip)
 
 
+_GEO_COUNTRY_HEADERS = (
+    "cf-ipcountry",
+    "x-vercel-ip-country",
+    "x-geo-country",
+    "x-country-code",
+    "cloudfront-viewer-country",
+)
+_GEO_CITY_HEADERS = (
+    "cf-ipcity",
+    "x-vercel-ip-city",
+    "x-geo-city",
+    "x-city",
+)
+_GEO_COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+_GEO_UNKNOWN_COUNTRIES = {"XX", "T1"}
+
+
+def geo_from_request(request: Request) -> tuple[str, str] | None:
+    """Read coarse country/city from CDN or reverse-proxy geo headers.
+
+    The visitor IP is never read, stored, or forwarded: only the aggregate
+    country code (and optional city label) supplied by the trusted ingress is
+    used. Unknown or malformed values are ignored.
+    """
+    country = ""
+    for name in _GEO_COUNTRY_HEADERS:
+        value = (request.headers.get(name) or "").strip().upper()
+        if _GEO_COUNTRY_RE.fullmatch(value) and value not in _GEO_UNKNOWN_COUNTRIES:
+            country = value
+            break
+    if not country:
+        return None
+
+    city = ""
+    for name in _GEO_CITY_HEADERS:
+        value = (request.headers.get(name) or "").strip()
+        if not value:
+            continue
+        city = unquote(value)
+        city = unicodedata.normalize("NFKD", city).encode("ascii", "ignore").decode("ascii")
+        city = re.sub(r"[^A-Za-z0-9 _-]+", " ", city)
+        city = re.sub(r"\s+", " ", city).strip()
+        if city:
+            break
+    return country, city[:48]
+
+
+def _record_geo(country: str, city: str, kind: str) -> None:
+    """Record one aggregate geo event; never called with an IP address."""
+    _record_metric("geo_country", kind, country, value=1)
+    if city:
+        _record_metric("geo_city", kind, f"{country}|{city}", value=1)
+
+
 @app.get("/api/v1/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "awrlod-api"}
 
 
 @app.post("/api/v1/metrics/page-view", status_code=204)
-async def record_page_view() -> Response:
+async def record_page_view(request: Request) -> Response:
+    geo = geo_from_request(request)
+    if geo:
+        await asyncio.to_thread(_record_geo, geo[0], geo[1], "visit")
     await asyncio.to_thread(_record_metric, "page_load")
     return Response(status_code=204)
 
@@ -146,7 +233,8 @@ async def inspect_video(request: InspectRequest) -> InspectResponse:
     try:
         _, platform = validate_video_url(request.url)
     except InvalidVideoURL as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        user_error = from_internal(str(exc))
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
     available = adapter_registry.is_available(platform.id)
     return InspectResponse(
@@ -179,12 +267,14 @@ async def search_video(request: InspectRequest, http_request: Request, response:
     try:
         canonical_url, platform = validate_video_url(request.url)
     except InvalidVideoURL as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        user_error = from_internal(str(exc))
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
     adapter = adapter_registry.get(platform.id)
     if adapter is None:
         await asyncio.to_thread(_record_metric, "search_failure", platform.id)
-        raise HTTPException(status_code=503, detail="This platform does not have an enabled, permitted integration.")
+        user_error = PLATFORM_NOT_ENABLED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
 
     try:
         quota_service = QuotaService.from_environment()
@@ -192,17 +282,20 @@ async def search_video(request: InspectRequest, http_request: Request, response:
         browser_token = http_request.headers.get("x-awrlod-client-token")
         quota_result = await asyncio.to_thread(quota_service.consume_search, peer_ip, browser_token)
     except QuotaConfigurationError as exc:
-        raise HTTPException(status_code=503, detail="Search quotas are not configured on this server.") from exc
+        raise HTTPException(status_code=QUOTA_NOT_CONFIGURED.status_code, detail=http_detail(QUOTA_NOT_CONFIGURED)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid client identity.") from exc
+        user_error = MISSING_BROWSER_SESSION
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=503, detail="Search quota service is temporarily unavailable.") from exc
+        user_error = QUOTA_UNAVAILABLE
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
     response.headers["X-Quota-Limit"] = str(quota_result.limit)
     response.headers["X-Quota-Remaining"] = str(quota_result.remaining)
     if not quota_result.allowed:
         await asyncio.to_thread(_record_metric, "search_failure", platform.id)
-        raise HTTPException(status_code=429, detail="Daily search limit reached. Try again after the UTC day resets.", headers={"Retry-After": "86400"})
+        user_error = SEARCH_LIMIT_REACHED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error), headers={"Retry-After": "86400"})
 
     metadata_task = asyncio.create_task(adapter.get_metadata(canonical_url))
     formats_task = asyncio.create_task(adapter.get_formats(canonical_url))
@@ -210,17 +303,20 @@ async def search_video(request: InspectRequest, http_request: Request, response:
         metadata, formats = await asyncio.wait_for(asyncio.gather(metadata_task, formats_task), timeout=15)
     except TimeoutError as exc:
         await asyncio.to_thread(_record_metric, "search_failure", platform.id)
-        raise HTTPException(status_code=504, detail="The platform integration took too long to respond.") from exc
+        user_error = PLATFORM_TOO_SLOW
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     except Exception as exc:
         metadata_task.cancel()
         formats_task.cancel()
         await asyncio.gather(metadata_task, formats_task, return_exceptions=True)
         await asyncio.to_thread(_record_metric, "search_failure", platform.id)
-        raise HTTPException(status_code=502, detail="The platform integration could not retrieve video details.") from exc
+        user_error = from_exception(exc)
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
     if metadata.platform.strip().lower() != platform.id:
         await asyncio.to_thread(_record_metric, "search_failure", platform.id)
-        raise HTTPException(status_code=502, detail="The platform integration returned mismatched video metadata.")
+        user_error = PLATFORM_MISMATCH
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
 
     try:
         result = SearchResponse(
@@ -251,10 +347,14 @@ async def search_video(request: InspectRequest, http_request: Request, response:
             ],
         )
         await asyncio.to_thread(_record_metric, "search_success", platform.id)
+        geo = geo_from_request(http_request)
+        if geo:
+            await asyncio.to_thread(_record_geo, geo[0], geo[1], "search")
         return result
     except Exception as exc:
         await asyncio.to_thread(_record_metric, "search_failure", platform.id)
-        raise HTTPException(status_code=502, detail="The platform integration returned invalid video details.") from exc
+        user_error = PLATFORM_EXTRACTION_FAILED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
 
 def _video_quota_key(platform_id: str, source_id: str) -> str:
@@ -276,11 +376,13 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
     try:
         canonical_url, platform = validate_video_url(request.url)
     except InvalidVideoURL as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        user_error = from_internal(str(exc))
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
     adapter = adapter_registry.get(platform.id)
     if adapter is None:
-        raise HTTPException(status_code=503, detail="This platform has no enabled, permitted download integration.")
+        user_error = PLATFORM_NOT_ENABLED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
 
     metadata_task = asyncio.create_task(adapter.get_metadata(canonical_url))
     formats_task = asyncio.create_task(adapter.get_formats(canonical_url))
@@ -290,21 +392,26 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
         metadata_task.cancel()
         formats_task.cancel()
         await asyncio.gather(metadata_task, formats_task, return_exceptions=True)
-        raise HTTPException(status_code=504, detail="The platform integration took too long to respond.") from exc
+        user_error = PLATFORM_TOO_SLOW
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     except Exception as exc:
         metadata_task.cancel()
         formats_task.cancel()
         await asyncio.gather(metadata_task, formats_task, return_exceptions=True)
-        raise HTTPException(status_code=502, detail="The platform integration could not verify this video.") from exc
+        user_error = from_exception(exc)
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
     if metadata.platform.strip().lower() != platform.id or not metadata.source_id:
-        raise HTTPException(status_code=502, detail="The platform integration returned invalid video identity.")
+        user_error = PLATFORM_MISMATCH
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     selected_format = next((item for item in formats if item.format_id == request.format_id), None)
     if selected_format is None:
-        raise HTTPException(status_code=422, detail="The selected format is not available for this video.")
+        user_error = FORMAT_NO_LONGER_AVAILABLE
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
 
     browser_token = http_request.headers.get("x-awrlod-client-token")
     owner_hash = _job_owner_hash(browser_token)
+    geo = geo_from_request(http_request)
     try:
         quota_service = QuotaService.from_environment()
         reservation = await asyncio.to_thread(
@@ -314,18 +421,23 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
             browser_token,
         )
     except QuotaConfigurationError as exc:
-        raise HTTPException(status_code=503, detail="Download quotas are not configured.") from exc
+        raise HTTPException(status_code=QUOTA_NOT_CONFIGURED.status_code, detail=http_detail(QUOTA_NOT_CONFIGURED)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid client identity.") from exc
+        user_error = MISSING_BROWSER_SESSION
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=503, detail="Download quota service is temporarily unavailable.") from exc
+        user_error = QUOTA_UNAVAILABLE
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
     if reservation.status == "limit_reached":
-        raise HTTPException(status_code=429, detail="Daily download limit reached.", headers={"Retry-After": "86400"})
+        user_error = DOWNLOAD_LIMIT_REACHED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error), headers={"Retry-After": "86400"})
     if reservation.status == "already_downloaded":
-        raise HTTPException(status_code=409, detail="This video has already been downloaded today.")
+        user_error = VIDEO_ALREADY_DOWNLOADED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     if reservation.status == "in_progress":
-        raise HTTPException(status_code=409, detail="A download for this video is already in progress.")
+        user_error = VIDEO_IN_PROGRESS
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
 
     try:
         store = JobStore.from_environment()
@@ -338,10 +450,13 @@ async def create_download(request: DownloadRequest, http_request: Request) -> Do
             reservation.reservation_id,
             selected_height=selected_format.height,
             now=time.time(),
+            country=geo[0] if geo else None,
+            city=(geo[1] or None) if geo else None,
         )
     except Exception as exc:
         await asyncio.to_thread(quota_service.release_download, reservation.reservation_id)
-        raise HTTPException(status_code=503, detail="Download job storage is not configured or unavailable.") from exc
+        user_error = JOB_STORAGE_UNAVAILABLE
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
     job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
     assert job is not None
@@ -362,17 +477,21 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
         for item in request.items:
             canonical_url, platform = validate_video_url(item.url)
             if any(entry["url"] == canonical_url for entry in prepared):
-                raise HTTPException(status_code=422, detail="Remove duplicate video links before continuing.")
+                user_error = DUPLICATE_LINKS
+                raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
             if adapter_registry.get(platform.id) is None:
-                raise HTTPException(status_code=503, detail="A selected platform has no enabled download integration.")
+                user_error = PLATFORM_NOT_ENABLED
+                raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
             prepared.append({"url": canonical_url, "platform": platform.id, "format_id": item.format_id})
     except InvalidVideoURL as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        user_error = from_internal(str(exc))
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     adapters = [adapter_registry.get(str(entry["platform"])) for entry in prepared]
     validation_tasks = []
     for adapter, entry in zip(adapters, prepared):
         if adapter is None:
-            raise HTTPException(status_code=503, detail="A selected platform has no enabled download integration.")
+            user_error = PLATFORM_NOT_ENABLED
+            raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
         validation_tasks.append(asyncio.create_task(adapter.get_metadata(str(entry["url"]))))
         validation_tasks.append(asyncio.create_task(adapter.get_formats(str(entry["url"]))))
     try:
@@ -381,39 +500,54 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
         for task in validation_tasks:
             task.cancel()
         await asyncio.gather(*validation_tasks, return_exceptions=True)
-        raise HTTPException(status_code=504, detail="A platform took too long to verify the selected videos.") from exc
+        user_error = PLATFORM_TOO_SLOW
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     except Exception as exc:
         for task in validation_tasks:
             task.cancel()
         await asyncio.gather(*validation_tasks, return_exceptions=True)
-        raise HTTPException(status_code=502, detail="Could not verify all selected videos and formats.") from exc
+        logger.exception("bulk_extraction_failed")
+        user_error = PLATFORM_EXTRACTION_FAILED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     for index, entry in enumerate(prepared):
         metadata = validation_results[index * 2]
         formats = validation_results[index * 2 + 1]
         if metadata.platform.strip().lower() != entry["platform"] or not metadata.source_id:
-            raise HTTPException(status_code=502, detail="A platform returned invalid video identity.")
+            user_error = PLATFORM_MISMATCH
+            raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
         selected = next((option for option in formats if option.format_id == entry["format_id"]), None)
         if selected is None:
-            raise HTTPException(status_code=422, detail="One selected format is no longer available. Search that video again.")
+            user_error = FORMAT_NO_LONGER_AVAILABLE
+            raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
         entry["height"] = selected.height or 0
         quota_video_ids.append(_video_quota_key(str(entry["platform"]), metadata.source_id))
     try:
         quota_service = QuotaService.from_environment()
         store = JobStore.from_environment()
     except (QuotaConfigurationError, JobConfigurationError) as exc:
-        raise HTTPException(status_code=503, detail="Bulk download storage or quotas are not configured.") from exc
+        user_error = JOB_STORAGE_UNAVAILABLE
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     browser_token = http_request.headers.get("x-awrlod-client-token")
     owner_hash = _job_owner_hash(browser_token)
+    geo = geo_from_request(http_request)
     peer_ip = resolve_client_ip(http_request)
     try:
         for video_id in quota_video_ids:
             reservation = await asyncio.to_thread(quota_service.reserve_download, peer_ip, video_id, browser_token)
             if reservation.status != "reserved" or not reservation.reservation_id:
-                status_code = 429 if reservation.status == "limit_reached" else 409
-                detail = "Daily download limit reached." if status_code == 429 else "One selected video was already downloaded or is processing."
-                raise HTTPException(status_code=status_code, detail=detail)
+                if reservation.status == "limit_reached":
+                    user_error = DOWNLOAD_LIMIT_REACHED
+                    raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
+                if reservation.status == "already_downloaded":
+                    user_error = VIDEO_ALREADY_DOWNLOADED
+                    raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
+                if reservation.status == "in_progress":
+                    user_error = VIDEO_IN_PROGRESS
+                    raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
+                user_error = UNEXPECTED_ERROR
+                raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
             reservations.append(reservation.reservation_id)
-        job_id = await asyncio.to_thread(store.create, owner_hash, "__bulk__", "__bulk__", json.dumps(prepared, separators=(",", ":")), ",".join(reservations), ttl_seconds=7200, now=time.time())
+        job_id = await asyncio.to_thread(store.create, owner_hash, "__bulk__", "__bulk__", json.dumps(prepared, separators=(",", ":")), ",".join(reservations), ttl_seconds=7200, now=time.time(), country=geo[0] if geo else None, city=(geo[1] or None) if geo else None)
         job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
         assert job is not None
         return DownloadJobResponse(job_id=job.id, status=job.status, created_at=job.created_at, expires_at=job.expires_at, attempts=job.attempts, progress_percent=job.progress_percent, progress_items=list(job.progress_items))
@@ -424,7 +558,8 @@ async def create_bulk_download(request: BulkDownloadRequest, http_request: Reque
     except Exception as exc:
         for reservation_id in reservations:
             await asyncio.to_thread(quota_service.release_download, reservation_id)
-        raise HTTPException(status_code=503, detail="Bulk download storage is unavailable.") from exc
+        user_error = JOB_STORAGE_UNAVAILABLE
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
 @app.get("/api/v1/jobs/{job_id}", response_model=DownloadJobResponse)
 async def get_download_job(job_id: str, http_request: Request) -> DownloadJobResponse:
@@ -432,10 +567,12 @@ async def get_download_job(job_id: str, http_request: Request) -> DownloadJobRes
     try:
         store = JobStore.from_environment()
     except JobConfigurationError as exc:
-        raise HTTPException(status_code=503, detail="Download job storage is unavailable.") from exc
+        user_error = JOB_STORAGE_UNAVAILABLE
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     job = await asyncio.to_thread(store.get_owned, job_id, owner_hash)
     if job is None:
-        raise HTTPException(status_code=404, detail="Download job not found.")
+        user_error = JOB_NOT_FOUND
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     download_url = None
     if job.status == "completed" and job.download_token_expires_at:
         expiry = min(int(job.download_token_expires_at), int(job.expires_at), int(time.time()) + 300)
@@ -443,7 +580,8 @@ async def get_download_job(job_id: str, http_request: Request) -> DownloadJobRes
             token = issue_download_token(job.id, expiry)
             download_url = f"/api/v1/downloads/{token}"
         except DownloadTokenError as exc:
-            raise HTTPException(status_code=503, detail="Download delivery is not configured.") from exc
+            user_error = DOWNLOAD_DELIVERY_NOT_CONFIGURED
+            raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     return DownloadJobResponse(
         job_id=job.id, status=job.status, created_at=job.created_at,
         expires_at=job.expires_at, attempts=job.attempts,
@@ -459,16 +597,19 @@ async def deliver_download(token: str) -> FileResponse:
         job_id = verify_download_token(token)
         store = JobStore.from_environment()
     except (DownloadTokenError, JobConfigurationError) as exc:
-        raise HTTPException(status_code=404, detail="Download link is invalid or expired.") from exc
+        user_error = DOWNLOAD_LINK_INVALID
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
     item = await asyncio.to_thread(store.get_completed_file, job_id, now=time.time())
     if item is None:
-        raise HTTPException(status_code=404, detail="Download link is invalid or expired.")
+        user_error = DOWNLOAD_LINK_INVALID
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     raw_path, filename, content_type, _size = item
     root = Path(backend_data_path("AWRLOD_TEMP_STORAGE", ".data/media"))
     unresolved_path = Path(raw_path)
     file_path = unresolved_path.resolve()
     if unresolved_path.is_symlink() or file_path.parent != root or not file_path.is_file():
-        raise HTTPException(status_code=404, detail="Download file is no longer available.")
+        user_error = DOWNLOAD_FILE_GONE
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     return FileResponse(
         path=file_path,
         media_type=content_type,

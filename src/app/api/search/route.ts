@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
+import { geoHeaders } from "@/lib/geo-headers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +36,7 @@ export async function POST(request: NextRequest) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-Awrlod-Client-Token": clientToken,
+    ...geoHeaders(request),
   };
   // The API trusts this value only when the direct peer is an explicitly
   // configured proxy in AWRLOD_TRUSTED_PROXY_IPS.

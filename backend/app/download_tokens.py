@@ -18,13 +18,13 @@ class DownloadTokenError(ValueError):
 def _secret() -> bytes:
     value = os.getenv("AWRLOD_DOWNLOAD_TOKEN_SECRET", "").encode("utf-8")
     if len(value) < _TOKEN_SECRET_MIN_BYTES:
-        raise DownloadTokenError("Download token signing is not configured.")
+        raise DownloadTokenError("download_delivery_not_configured")
     return value
 
 
 def issue_download_token(job_id: str, expires_at: int | None = None) -> str:
     if not _JOB_ID.fullmatch(job_id):
-        raise DownloadTokenError("Invalid job identifier.")
+        raise DownloadTokenError("download_link_invalid")
     expiry = expires_at if expires_at is not None else int(time.time()) + 300
     payload = f"{job_id}.{expiry}"
     signature = hmac.new(_secret(), payload.encode("ascii"), hashlib.sha256).hexdigest()
@@ -33,18 +33,18 @@ def issue_download_token(job_id: str, expires_at: int | None = None) -> str:
 
 def verify_download_token(token: str, *, now: int | None = None) -> str:
     if not token or len(token) > 256:
-        raise DownloadTokenError("Invalid download token.")
+        raise DownloadTokenError("download_link_invalid")
     try:
         job_id, expiry_text, supplied_signature = token.split(".", 2)
         if not expiry_text.isdigit():
-            raise ValueError("Invalid expiry.")
+            raise ValueError("download_link_invalid")
         expiry = int(expiry_text)
     except (ValueError, TypeError) as exc:
-        raise DownloadTokenError("Invalid download token.") from exc
+        raise DownloadTokenError("download_link_invalid") from exc
     if not _JOB_ID.fullmatch(job_id) or expiry <= (now if now is not None else int(time.time())):
-        raise DownloadTokenError("Download token has expired or is invalid.")
+        raise DownloadTokenError("download_link_expired")
     payload = f"{job_id}.{expiry}"
     expected = hmac.new(_secret(), payload.encode("ascii"), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, supplied_signature):
-        raise DownloadTokenError("Invalid download token.")
+        raise DownloadTokenError("download_link_invalid")
     return job_id

@@ -95,7 +95,7 @@ def test_inspect_rejects_oversized_request_body():
         headers={"content-type": "application/json"},
     )
     assert response.status_code == 413
-    assert response.json()["detail"] == "Request body is too large."
+    assert response.json()["detail"]["message"] == "Your request is too large."
 
 
 def test_platform_status_reflects_registered_adapter_state(monkeypatch):
@@ -125,7 +125,7 @@ def test_search_returns_unavailable_when_no_adapter_is_registered(monkeypatch):
         json={"url": "https://youtu.be/dQw4w9WgXcQ"},
     )
     assert response.status_code == 503
-    assert "not have an enabled" in response.json()["detail"]
+    assert "platform" in response.json()["detail"]["message"].lower()
 
 
 def test_search_returns_metadata_and_only_adapter_formats(monkeypatch, tmp_path):
@@ -208,7 +208,7 @@ def test_search_rejects_adapter_platform_mismatch(monkeypatch, tmp_path):
         json={"url": "https://youtu.be/dQw4w9WgXcQ"},
     )
     assert response.status_code == 502
-    assert "mismatched" in response.json()["detail"]
+    assert "unexpected" in response.json()["detail"]["message"].lower()
 
 
 def test_search_maps_adapter_timeout_to_gateway_timeout(monkeypatch, tmp_path):
@@ -303,13 +303,15 @@ def test_malformed_forwarded_ip_falls_back_to_trusted_peer(monkeypatch):
     assert resolve_client_ip(request) == "10.0.0.5"
 
 
-def test_download_creation_is_unavailable_without_a_permitted_adapter():
+def test_download_creation_is_unavailable_without_a_permitted_adapter(monkeypatch):
+    from app.adapters.registry import adapter_registry
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform: None)
     response = client.post(
         "/api/v1/downloads",
         json={"url": "https://youtu.be/dQw4w9WgXcQ", "format_id": "720p"},
     )
     assert response.status_code == 503
-    assert "no enabled" in response.json()["detail"]
+    assert "platform" in response.json()["detail"]["message"].lower()
 
 
 def test_job_status_requires_browser_session():
@@ -442,7 +444,7 @@ def test_bulk_download_rejects_duplicate_links(monkeypatch):
         {"url": "https://youtu.be/video000001", "format_id": "a"},
     ]}, headers={"X-Awrlod-Client-Token": "browser-token-for-bulk-test-0001"})
     assert response.status_code == 422
-    assert "duplicate" in response.json()["detail"].lower()
+    assert "same link" in response.json()["detail"]["message"].lower()
 
 
 def test_bulk_quota_reservations_roll_back_when_later_item_hits_limit(monkeypatch, tmp_path):

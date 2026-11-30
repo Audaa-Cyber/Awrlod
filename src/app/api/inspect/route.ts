@@ -53,8 +53,7 @@ export async function POST(request: NextRequest) {
     );
     return NextResponse.json(
       {
-        detail:
-          "The Next.js server could not connect to the Awrlod backend. Check AWRLOD_API_URL in .env.local, confirm the backend is listening on port 8000, and restart Next.js.",
+        detail: "The download service is temporarily unavailable. Try again shortly.",
       },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );

@@ -749,3 +749,56 @@
 .download-progress-track.is-indeterminate>span{width:34%!important;animation:download-progress-indeterminate 1.35s ease-in-out infinite}
 @keyframes download-progress-indeterminate{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
 @media(prefers-reduced-motion:reduce){.download-progress-track.is-indeterminate>span{animation:none;width:100%!important;opacity:.35}}
+
+
+/* ---------- Geographic Analytics ---------- */
+.admin-geo-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.admin-geo-controls{display:flex;align-items:center;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+.admin-geo-label{color:#888;font-size:10px;font-weight:600}
+.admin-geo-toggle{display:flex;gap:4px;border:1px solid #333;border-radius:7px;background:#111}
+.admin-geo-toggle button{padding:6px 12px;border:0;background:transparent;color:#888;font-size:10px;cursor:pointer;transition:all 0.2s ease}
+.admin-geo-toggle button:hover{background:#222;color:#fff}
+.admin-geo-toggle button.active{background:#4fd1c5;color:#111}
+.admin-geo-reset{padding:6px 12px;border:1px solid #333;border-radius:7px;background:transparent;color:#888;font-size:10px;cursor:pointer;transition:all 0.2s ease}
+.admin-geo-reset:hover{background:#222;color:#fff}
+.admin-geo-content{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.admin-geo-map-column{display:flex;flex-direction:column;gap:16px}
+.admin-geo-table-column{display:flex;flex-direction:column;gap:16px}
+.admin-map-wrap{position:relative;border:1px solid #333;border-radius:10px;background:radial-gradient(120% 90% at 50% 0%,#161b1b 0%,#0d0f0f 70%);overflow:hidden}
+.admin-world-map{width:100%;height:340px;display:block}
+.admin-map-land{fill:#1e2424;stroke:#2f3a3a;stroke-width:1;stroke-linejoin:round}
+.admin-map-graticule line{stroke:#232b2b;stroke-width:.7}
+.admin-map-dot{transition:r .2s ease,fill .2s ease,opacity .2s ease;cursor:pointer;outline:none}
+.admin-map-dot:hover,.admin-map-dot:focus-visible{fill:#f5f5f5;opacity:1}
+.admin-map-dot:focus-visible{stroke:#4fd1c5;stroke-width:2}
+.admin-map-heat{transition:opacity .25s ease;cursor:pointer;outline:none}
+.admin-map-heat:hover,.admin-map-heat:focus-visible{opacity:1}
+.admin-map-heat.is-selected{stroke:#f5f5f5;stroke-width:1.5;stroke-dasharray:4 3}
+.admin-map-empty{position:absolute;inset:0 0 26px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:20px;color:#7d8a8a;pointer-events:none}
+.admin-map-empty p{margin:0;color:#cfd8d8;font-size:13px;font-weight:600}
+.admin-map-empty span{font-size:11px;max-width:320px;line-height:1.5}
+.admin-geo-count{color:#888;font-size:10px;font-weight:600;white-space:nowrap}
+.admin-map-legend{display:flex;align-items:center;gap:10px;margin-top:8px;padding:0 10px;font-size:10px;color:#888}
+.admin-legend-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.admin-legend-max{font-weight:600}
+.admin-drilldown-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.admin-drilldown-stat{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid #333;border-radius:8px;background:#111}
+.admin-drilldown-stat span{color:#888;font-size:10px}
+.admin-drilldown-stat strong{color:#f5f5f5;font-size:16px;font-variant-numeric:tabular-nums}
+.admin-table-wrap{overflow-x:auto;border:1px solid #333;border-radius:8px}
+.admin-locations-table{width:100%;border-collapse:collapse;font-size:11px}
+.admin-locations-table th{text-align:left;padding:10px;color:#888;font-weight:600;border-bottom:1px solid #333}
+.admin-locations-table td{padding:10px;border-bottom:1px solid #222}
+.admin-table-row:hover{background:#1a1a1a}
+.admin-table-empty{color:#888;font-size:10px;text-align:center;padding:20px}
+
+@media(max-width:900px){
+  .admin-geo-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-geo-content{grid-template-columns:1fr}
+}
+@media(max-width:680px){
+  .admin-geo-kpi-grid{grid-template-columns:1fr}
+  .admin-geo-controls{flex-direction:column;align-items:flex-start;gap:10px}
+  .admin-drilldown-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-world-map{height:240px}
+}

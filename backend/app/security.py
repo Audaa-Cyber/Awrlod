@@ -3,6 +3,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from app.errors import BODY_TOO_LARGE, INVALID_JSON, http_detail
+
 
 class ApiHardeningMiddleware(BaseHTTPMiddleware):
     """Bound API request bodies before parsing and apply defensive headers."""
@@ -18,14 +20,16 @@ class ApiHardeningMiddleware(BaseHTTPMiddleware):
                 try:
                     declared_length = int(content_length)
                 except ValueError:
+                    user_error = INVALID_JSON
                     return JSONResponse(
-                        status_code=400,
-                        content={"detail": "Invalid Content-Length header."},
+                        status_code=user_error.status_code,
+                        content={"detail": http_detail(user_error)},
                     )
                 if declared_length < 0 or declared_length > self.max_body_bytes:
+                    user_error = BODY_TOO_LARGE
                     return JSONResponse(
-                        status_code=413,
-                        content={"detail": "Request body is too large."},
+                        status_code=user_error.status_code,
+                        content={"detail": http_detail(user_error)},
                     )
 
             # Stream into a bounded buffer. Do not call request.body() here:
@@ -35,9 +39,10 @@ class ApiHardeningMiddleware(BaseHTTPMiddleware):
             async for chunk in request.stream():
                 received += len(chunk)
                 if received > self.max_body_bytes:
+                    user_error = BODY_TOO_LARGE
                     return JSONResponse(
-                        status_code=413,
-                        content={"detail": "Request body is too large."},
+                        status_code=user_error.status_code,
+                        content={"detail": http_detail(user_error)},
                     )
                 chunks.append(chunk)
             request._body = b"".join(chunks)

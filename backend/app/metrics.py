@@ -29,9 +29,13 @@ _METRICS = {
     "download_processing_ms",
     "download_format",
     "download_bytes",
+    "geo_country",
+    "geo_city",
 }
 _PLATFORMS = {"all", "youtube", "tiktok", "instagram", "facebook", "x"}
-_DIMENSION = re.compile(r"^[A-Za-z0-9_-]{0,32}$")
+# Geographic aggregates reuse the platform column to record the event kind.
+_GEO_KINDS = {"visit", "search", "download"}
+_DIMENSION = re.compile(r"^[A-Za-z0-9_| -]{0,64}$")
 
 
 class MetricsService:
@@ -89,7 +93,10 @@ class MetricsService:
         value: int = 0,
         now_epoch: float | None = None,
     ) -> None:
-        if metric not in _METRICS or platform not in _PLATFORMS:
+        if metric not in _METRICS or (
+            platform not in _PLATFORMS
+            and not (metric in {"geo_country", "geo_city"} and platform in _GEO_KINDS)
+        ):
             raise ValueError("unsupported_metric")
         if not isinstance(dimension, str) or not _DIMENSION.fullmatch(dimension):
             raise ValueError("invalid_metric_dimension")
@@ -159,6 +166,57 @@ class MetricsService:
                 (start,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def geo_country_breakdown(self, *, days: int = 30, now_epoch: float | None = None) -> list[dict[str, Any]]:
+        """Return visitor/download activity aggregated by country code."""
+        rows = self.snapshot(days=days, now_epoch=now_epoch)
+        countries: dict[str, dict[str, int]] = {}
+        for row in rows:
+            if row["metric"] != "geo_country":
+                continue
+            code = row["dimension"].upper() if row["dimension"] else "UNKNOWN"
+            count = int(row["count"])
+            total_value = int(row["total_value"])
+            if code not in countries:
+                countries[code] = {"code": code, "visitors": 0, "downloads": 0, "searches": 0}
+            # total_value holds the event count; the platform field records the kind.
+            kind = (row["platform"] or "").lower()
+            if kind == "search":
+                countries[code]["searches"] += total_value
+            elif kind == "download":
+                countries[code]["downloads"] += total_value
+            else:
+                countries[code]["visitors"] += total_value
+        result = list(countries.values())
+        result.sort(key=lambda x: x["visitors"], reverse=True)
+        return result
+
+    def geo_city_breakdown(self, *, days: int = 30, now_epoch: float | None = None) -> list[dict[str, Any]]:
+        """Return visitor/download activity aggregated by city (within a country)."""
+        rows = self.snapshot(days=days, now_epoch=now_epoch)
+        cities: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            if row["metric"] != "geo_city":
+                continue
+            dimension = row["dimension"] or ""
+            parts = dimension.split("|", 1)
+            country = parts[0] if len(parts) > 0 else "UNKNOWN"
+            city = parts[1] if len(parts) > 1 else "UNKNOWN"
+            key = f"{country}|{city}"
+            count = int(row["count"])
+            total_value = int(row["total_value"])
+            if key not in cities:
+                cities[key] = {"country": country, "city": city, "visitors": 0, "downloads": 0, "searches": 0}
+            kind = (row["platform"] or "").lower()
+            if kind == "search":
+                cities[key]["searches"] += total_value
+            elif kind == "download":
+                cities[key]["downloads"] += total_value
+            else:
+                cities[key]["visitors"] += total_value
+        result = list(cities.values())
+        result.sort(key=lambda x: x["visitors"], reverse=True)
+        return result
 
 
 if __name__ == "__main__":

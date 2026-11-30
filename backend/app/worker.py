@@ -39,6 +39,13 @@ def _record_metric(metric: str, platform: str = "all", dimension: str = "", valu
         return
 
 
+def _record_geo(country: str, city: str, kind: str, value: int = 1) -> None:
+    """Record an aggregate geographic download count captured at job creation."""
+    _record_metric("geo_country", kind, country, value=value)
+    if city:
+        _record_metric("geo_city", kind, f"{country}|{city}", value=value)
+
+
 def _record_heartbeat(worker_id: str) -> None:
     try:
         MetricsService.from_environment().heartbeat(worker_id)
@@ -272,6 +279,8 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
                         resolution = str(height) + "p" if type(height) is int and height > 0 else "unknown"
                         await asyncio.to_thread(_record_metric, "download_success", str(item.get("platform", "all")), resolution)
                 await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "bulk", elapsed_ms)
+                if claimed.country and completed_items:
+                    await asyncio.to_thread(_record_geo, claimed.country, claimed.city or "", "download", len(completed_items))
             else:
                 height = claimed.selected_height
                 resolution = str(height) + "p" if isinstance(height, int) and height > 0 else "unknown"
@@ -280,6 +289,8 @@ async def process_one(store: JobStore, worker_id: str, quota_service: QuotaServi
                 if extension in {"mp4", "webm", "mkv", "mp3", "m4a", "mov", "avi"}:
                     await asyncio.to_thread(_record_metric, "download_format", claimed.platform, extension)
                 await asyncio.to_thread(_record_metric, "download_processing_ms", "all", "single", elapsed_ms)
+                if claimed.country:
+                    await asyncio.to_thread(_record_geo, claimed.country, claimed.city or "", "download")
         else:
             final_path.unlink(missing_ok=True)
             store.fail(claimed.id, worker_id, "lease_lost", now=time.time())

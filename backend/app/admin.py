@@ -22,6 +22,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from app.errors import (
+    ADMIN_NOT_CONFIGURED,
+    ADMIN_INVALID_CREDENTIALS,
+    ADMIN_SESSION_EXPIRED,
+    ADMIN_RATE_LIMITED,
+    ADMIN_CROSS_ORIGIN,
+    ADMIN_INVALID_WINDOW,
+    http_detail,
+)
 from app.metrics import MetricsService
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -39,7 +48,8 @@ class LoginBody(BaseModel):
 def _secret(name: str, minimum: int = 32) -> bytes:
     value = os.getenv(name, "").encode("utf-8")
     if len(value) < minimum:
-        raise HTTPException(status_code=503, detail=f"{name} is not configured securely.")
+        user_error = ADMIN_NOT_CONFIGURED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     return value
 
 
@@ -73,7 +83,8 @@ def _session_username(request: Request) -> str:
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Administrator session is missing or expired.") from exc
+        user_error = ADMIN_SESSION_EXPIRED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
 
 
 def _require_admin(request: Request) -> str:
@@ -83,7 +94,8 @@ def _require_admin(request: Request) -> str:
         if origin and host:
             from urllib.parse import urlsplit
             if urlsplit(origin).netloc != host:
-                raise HTTPException(status_code=403, detail="Cross-origin admin request rejected.")
+                user_error = ADMIN_CROSS_ORIGIN
+                raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     return _session_username(request)
 
 
@@ -106,7 +118,8 @@ def _check_login_rate(request: Request) -> str:
             for stale_key in list(_attempts)[:512]:
                 _attempts.pop(stale_key, None)
         if len(recent) >= 8:
-            raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again in 15 minutes.")
+            user_error = ADMIN_RATE_LIMITED
+            raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
         _attempts[key].append(now)
     return key
 
@@ -117,10 +130,12 @@ async def admin_login(body: LoginBody, request: Request, response: Response) -> 
     username = os.getenv("AWRLOD_ADMIN_USERNAME", "")
     password = os.getenv("AWRLOD_ADMIN_PASSWORD", "")
     if len(password) < 16 or not username:
-        raise HTTPException(status_code=503, detail="Administrator credentials are not configured.")
+        user_error = ADMIN_NOT_CONFIGURED
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     valid = hmac.compare_digest(body.username, username) and hmac.compare_digest(body.password, password)
     if not valid:
-        raise HTTPException(status_code=401, detail="Invalid administrator credentials.")
+        user_error = ADMIN_INVALID_CREDENTIALS
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     with _attempts_lock:
         _attempts.pop(key, None)
     expires = int(time.time()) + _SESSION_TTL
@@ -192,7 +207,8 @@ def _operational_snapshot() -> dict[str, Any]:
 async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
     _require_admin(request)
     if days not in {7, 30, 90}:
-        raise HTTPException(status_code=422, detail="Choose a 7, 30, or 90 day reporting window.")
+        user_error = ADMIN_INVALID_WINDOW
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
     metrics = await asyncio.to_thread(MetricsService.from_environment)
     rows = await asyncio.to_thread(metrics.snapshot, days=days)
     operations = await asyncio.to_thread(_operational_snapshot)
@@ -243,6 +259,18 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
             processing_total += int(row["total_value"])
             processing_count += count
     total_attempts = processed_successes + failures
+
+    # Geographic breakdowns (aggregate only — no raw IPs or individual tracking)
+    country_rows = await asyncio.to_thread(metrics.geo_country_breakdown, days=days)
+    city_rows = await asyncio.to_thread(metrics.geo_city_breakdown, days=days)
+
+    # KPI cards for geographic section
+    countries_reached = len(country_rows)
+    cities_reached = len(city_rows)
+    total_visitors = sum(c["visitors"] for c in country_rows)
+    top_country = country_rows[0] if country_rows else {"code": "--", "visitors": 0, "downloads": 0, "searches": 0}
+    top_city = city_rows[0] if city_rows else {"city": "--", "country": "--", "visitors": 0, "downloads": 0, "searches": 0}
+
     return {
         "window_days": days,
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -262,5 +290,14 @@ async def admin_analytics(request: Request, days: int = 30) -> dict[str, Any]:
         "quality": [{"name": name, "downloads": count} for name, count in sorted(quality.items(), key=lambda item: item[1], reverse=True)],
         "formats": [{"name": name.upper(), "downloads": count} for name, count in sorted(formats.items(), key=lambda item: item[1], reverse=True)],
         "operations": operations,
+        "geography": {
+            "countries_reached": countries_reached,
+            "cities_reached": cities_reached,
+            "total_visitors": total_visitors,
+            "top_country": top_country,
+            "top_city": top_city,
+            "countries": country_rows,
+            "cities": city_rows,
+        },
         "privacy": {"mode": "aggregate_only", "event_level_records": False, "raw_urls_stored_in_analytics": False, "ip_addresses_stored_in_analytics": False},
     }
