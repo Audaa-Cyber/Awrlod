@@ -168,7 +168,7 @@ class MetricsService:
         return [dict(row) for row in rows]
 
     def geo_country_breakdown(self, *, days: int = 30, now_epoch: float | None = None) -> list[dict[str, Any]]:
-        """Return visitor/download activity aggregated by country code."""
+        """Return page visits, searches, and downloads aggregated by country code."""
         rows = self.snapshot(days=days, now_epoch=now_epoch)
         countries: dict[str, dict[str, int]] = {}
         for row in rows:
@@ -191,7 +191,7 @@ class MetricsService:
         return result
 
     def geo_city_breakdown(self, *, days: int = 30, now_epoch: float | None = None) -> list[dict[str, Any]]:
-        """Return visitor/download activity aggregated by city (within a country)."""
+        """Return page visits, searches, and downloads aggregated by city (within a country)."""
         rows = self.snapshot(days=days, now_epoch=now_epoch)
         cities: dict[str, dict[str, Any]] = {}
         for row in rows:
@@ -202,7 +202,6 @@ class MetricsService:
             country = parts[0] if len(parts) > 0 else "UNKNOWN"
             city = parts[1] if len(parts) > 1 else "UNKNOWN"
             key = f"{country}|{city}"
-            count = int(row["count"])
             total_value = int(row["total_value"])
             if key not in cities:
                 cities[key] = {"country": country, "city": city, "visits": 0, "downloads": 0, "searches": 0}
