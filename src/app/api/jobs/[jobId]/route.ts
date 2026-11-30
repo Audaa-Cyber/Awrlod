@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "@/lib/backend-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,10 +17,9 @@ export async function GET(
     return NextResponse.json({ detail: "Download job not found." }, { status: 404 });
   }
 
-  const backendOrigin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   try {
     const upstream = await fetch(
-      new URL("/api/v1/jobs/" + encodeURIComponent(jobId), backendOrigin),
+      backendUrl("/api/v1/jobs/" + encodeURIComponent(jobId)),
       {
         headers: { "X-Awrlod-Client-Token": clientToken },
         cache: "no-store",
