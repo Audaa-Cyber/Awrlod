@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "@/lib/backend-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const origin = (process.env.AWRLOD_API_URL || "http://127.0.0.1:8000").trim();
   const days = request.nextUrl.searchParams.get("days") || "30";
   if (!["7", "30", "90"].includes(days)) {
     return NextResponse.json({ detail: "Choose a 7, 30, or 90 day window." }, { status: 422 });
   }
   try {
-    const upstream = await fetch(new URL("/api/admin/analytics?days=" + days, origin), {
+    const upstream = await fetch(backendUrl("/api/admin/analytics?days=" + days), {
       headers: { cookie: request.headers.get("cookie") || "" },
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
