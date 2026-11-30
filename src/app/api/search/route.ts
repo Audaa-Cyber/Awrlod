@@ -46,8 +46,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const getBackendUrl = getBackendUrl("/api/v1/search");
-    const upstream = await fetch(getBackendUrl, {
+    const backendEndpoint = getBackendUrl("/api/v1/search");
+    const upstream = await fetch(backendEndpoint, {
       method: "POST",
       headers,
       body: JSON.stringify({ url: body.url }),
