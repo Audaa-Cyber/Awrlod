@@ -206,12 +206,12 @@ function WorldMap({ countries, highlightCode, view, onSelect }: {
       <div className="admin-panel-heading">
         <div>
           <h2>World activity</h2>
-          <p>{view === "heat" ? "Heatmap view · Intensity reflects visitor volume" : "Dot map view · Dot size reflects visitor volume"}</p>
+          <p>{view === "heat" ? "Heatmap view · Intensity reflects visit volume" : "Dot map view · Dot size reflects visit volume"}</p>
         </div>
         <span className="admin-geo-count">{hasData ? `${plotted.length} ${plotted.length === 1 ? "country" : "countries"}` : "No activity yet"}</span>
       </div>
       <div className="admin-map-wrap">
-        <svg className="admin-world-map" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map showing visitor activity by country">
+        <svg className="admin-world-map" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map showing visit activity by country">
           <defs>
             <radialGradient id="geoHeatGradient">
               <stop offset="0%" stopColor="#4fd1c5" stopOpacity="0.85" />
