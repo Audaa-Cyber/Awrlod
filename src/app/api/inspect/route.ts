@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { backendUrl } from "@/lib/backend-url";
+import { getBackendUrl } from "@/lib/backend-url";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 
 export const runtime = "nodejs";
@@ -29,8 +29,8 @@ export async function POST(request: NextRequest) {
 
 
   try {
-    const backendUrl = backendUrl("/api/v1/inspect");
-    const upstream = await fetch(backendUrl, {
+    const getBackendUrl = getBackendUrl("/api/v1/inspect");
+    const upstream = await fetch(getBackendUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url: body.url }),
