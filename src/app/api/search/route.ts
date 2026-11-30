@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { backendUrl } from "@/lib/backend-url";
+import { getBackendUrl } from "@/lib/backend-url";
 import { NextRequest, NextResponse } from "next/server";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 import { geoHeaders } from "@/lib/geo-headers";
@@ -46,8 +46,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const backendUrl = backendUrl("/api/v1/search");
-    const upstream = await fetch(backendUrl, {
+    const getBackendUrl = getBackendUrl("/api/v1/search");
+    const upstream = await fetch(getBackendUrl, {
       method: "POST",
       headers,
       body: JSON.stringify({ url: body.url }),
