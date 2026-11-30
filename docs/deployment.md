@@ -22,7 +22,7 @@ Generate the Fernet encryption key:
 python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Put the four values in `.env.production`. Keep this file out of Git and backups that are not encrypted. Keep the values stable; losing the Fernet key makes queued job payloads unreadable.
+Put the four values and the separate `AWRLOD_GEO_PROXY_SECRET` in `.env.production`. Generate the geo proxy secret independently with the same random-secret command. Keep this file out of Git and backups that are not encrypted. Keep the values stable; losing the Fernet key makes queued job payloads unreadable.
 
 Leave `AWRLOD_YTDLP_ENABLED_PLATFORMS` empty until the permission and terms review for each provider is complete. YouTube additionally requires prior written approval for this particular download service. Do not set its approval flag without that approval.
 
@@ -51,6 +51,12 @@ Configure the host's reverse proxy to send public HTTPS traffic to `http://127.0
 - Apply edge rate limits and bot/abuse controls before traffic reaches Next.js.
 
 The API trusts `X-Real-IP` only when the direct peer is the fixed Next.js container address `172.30.0.10`. If you change the Compose network or web container address, update `AWRLOD_TRUSTED_PROXY_IPS` accordingly.
+
+### Geographic analytics (optional)
+
+Geographic analytics are aggregate-only and require a trusted edge provider. For the Cloudflare path, enable Cloudflare IP Geolocation and keep the origin inaccessible except through Cloudflare. Cloudflare must overwrite `CF-IPCountry`; never create that header from a browser-provided value. City reporting is optional: if you want it, configure a trusted Cloudflare Worker or edge rule to set `CF-IPCity` from Cloudflare's edge request metadata. The application forwards only these two Cloudflare headers and ignores arbitrary `x-geo-*` and Vercel headers.
+
+Set the same independently generated `AWRLOD_GEO_PROXY_SECRET` in the Next.js and API service environments. The Next.js proxy sends it only on server-to-server API requests; the API records geography only when the token matches. If EthioDeploy does not provide Cloudflare edge headers or cannot keep the origin behind the trusted proxy, leave geographic analytics disabled rather than accepting spoofable location data. Missing city metadata simply means country-level reporting.
 
 ## 4. Worker egress is a hard requirement
 
