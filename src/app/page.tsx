@@ -526,6 +526,11 @@ export default function Home() {
                 <a href="#how-it-works">How it works</a>
                 <a href="#formats">Formats &amp; quality</a>
                 <a href="#faq">FAQ</a>
+                <Link href="/youtube-video-downloader">YouTube downloader</Link>
+                <Link href="/tiktok-video-downloader">TikTok downloader</Link>
+                <Link href="/instagram-video-downloader">Instagram downloader</Link>
+                <Link href="/facebook-video-downloader">Facebook downloader</Link>
+                <Link href="/x-video-downloader">X video downloader</Link>
               </nav>
             </div>
             <div className="footer-nav-group">
@@ -535,6 +540,7 @@ export default function Home() {
                 <Link href="/support">Help &amp; support</Link>
                 <Link href="/privacy">Privacy policy</Link>
                 <Link href="/terms">Terms of service</Link>
+                <Link href="/sitemap">Sitemap</Link>
               </nav>
             </div>
           </div>
