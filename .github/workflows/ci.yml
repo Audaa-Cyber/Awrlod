@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/download-ux-bulk, feat/admin-analytics-console]
   pull_request:
-    branches: [main]
+    branches: [main, fix/restore-approved-ui, feat/admin-analytics-console]
 
 jobs:
   frontend:
@@ -30,6 +30,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Setup Node runtime for yt-dlp JavaScript challenges
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
       - name: Setup Python
         uses: actions/setup-python@v5
         with:

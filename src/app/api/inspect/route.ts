@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendUrl } from "@/lib/backend-url";
+import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   let body: unknown;
-
   try {
-    body = await request.json();
-  } catch {
+    body = await parseJsonBody(request);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return NextResponse.json({ detail: "Request body is too large." }, { status: 413 });
+    }
     return NextResponse.json({ detail: "A valid JSON request body is required." }, { status: 400 });
   }
 
@@ -23,11 +27,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "Enter a video URL up to 2,048 characters long." }, { status: 422 });
   }
 
-  const backendOrigin = process.env.AWRLOD_API_URL || "http://127.0.0.1:8000";
 
   try {
-    const backendUrl = new URL("/api/v1/inspect", backendOrigin);
-    const upstream = await fetch(backendUrl, {
+    const backendEndpoint = getBackendUrl("/api/v1/inspect");
+    const upstream = await fetch(backendEndpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url: body.url }),
@@ -43,9 +46,15 @@ export async function POST(request: NextRequest) {
       status: upstream.status,
       headers: { "Cache-Control": "no-store" },
     });
-  } catch {
+  } catch (error) {
+    console.error(
+      "[Awrlod] Backend inspect request failed:",
+      error instanceof Error ? error.message : "Unknown connection error",
+    );
     return NextResponse.json(
-      { detail: "Awrlod’s API is unavailable. Start the backend and try again." },
+      {
+        detail: "The download service is temporarily unavailable. Try again shortly.",
+      },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }

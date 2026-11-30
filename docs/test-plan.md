@@ -47,3 +47,14 @@
 ## 4. Release gate
 
 All P0 requirements must have traceable passing tests. Security, platform permission, hosting, and cost reviews must pass before public launch.
+
+## UI regression checks
+
+- Verify Dark Technical is the default theme and uses IBM Plex Sans.
+- Verify Raycast-inspired Light is a distinct layout treatment and uses Instrument Sans.
+- Verify YouTube, TikTok, Instagram, Facebook, and X use their official Simple Icons brand paths.
+- Verify platform availability is labeled independently from platform identity.
+- Verify no placeholder thumbnail, fabricated metadata, or fake download control is rendered.
+- Verify URL input states: default, keyboard focus, checking, invalid, unavailable, and API error.
+- Verify both themes at 320px, tablet, and desktop widths.
+- Verify keyboard navigation, visible focus, live status announcements, and reduced-motion behavior.
