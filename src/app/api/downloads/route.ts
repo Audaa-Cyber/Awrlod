@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { BodyTooLargeError, parseJsonBody } from "@/lib/request-body";
+import { geoHeaders } from "@/lib/geo-headers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-Awrlod-Client-Token": clientToken,
+    ...geoHeaders(request),
   };
   const clientIp = request.headers.get("x-real-ip");
   if (clientIp && clientIp.length <= 64) headers["X-Real-IP"] = clientIp;
