@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { backendUrl } from "@/lib/backend-url";
+import { getBackendUrl } from "@/lib/backend-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export async function GET(
     return NextResponse.json({ detail: "Download link is invalid or expired." }, { status: 404 });
   }
   try {
-    const target = backendUrl(`/api/v1/downloads/${token}`);
+    const target = getBackendUrl(`/api/v1/downloads/${token}`);
     const upstream = await fetch(target, { cache: "no-store", signal: AbortSignal.timeout(60 * 60 * 1000) });
     if (!upstream.ok || !upstream.body) {
       return NextResponse.json({ detail: "Download link is invalid or the file has expired." }, { status: upstream.status || 404, headers: { "Cache-Control": "no-store" } });
