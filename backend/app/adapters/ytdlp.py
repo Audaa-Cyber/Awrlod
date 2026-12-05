@@ -17,7 +17,6 @@ import sys
 import tempfile
 import time
 import warnings
-import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from typing import Any, Awaitable, Callable
@@ -126,18 +125,18 @@ def _gallery_source_id(url: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "", parts[-1] if parts else "post")[:256] or "post"
 
 
-def _gallery_format() -> MediaFormat:
+def _gallery_format(platform_id: str = "") -> MediaFormat:
     return MediaFormat(
         format_id=_format_token("gallery", None),
-        container="zip",
-        video_codec=None,
-        audio_codec=None,
-        width=None,
-        height=None,
+        container="mp4",
+        video_codec="h264",
+        audio_codec="aac" if platform_id == "tiktok" else None,
+        width=1080,
+        height=1920,
         bitrate_kbps=None,
         file_size_bytes=None,
-        has_video=False,
-        has_audio=False,
+        has_video=True,
+        has_audio=platform_id == "tiktok",
     )
 
 
@@ -398,7 +397,7 @@ class YtDlpAdapter(PlatformAdapter):
 
     async def get_formats(self, canonical_url: str) -> list[MediaFormat]:
         if _is_image_gallery_url(self.platform_id, canonical_url):
-            return [_gallery_format()]
+            return [_gallery_format(self.platform_id)]
         try:
             info = await self._get_info(canonical_url)
             formats = [item[0] for item in self._build_formats(info)]
@@ -613,18 +612,10 @@ class YtDlpAdapter(PlatformAdapter):
         max_seconds: int,
         progress_callback: Callable[[int], Awaitable[None]] | None = None,
     ) -> tuple[int, str, str]:
-        """Download a post's images/media with gallery-dl and package them as ZIP."""
+        """Render gallery images into one MP4, merging TikTok photo-post audio when available."""
         workdir = Path(tempfile.mkdtemp(prefix=f"{target.stem}-gallery-", dir=target.parent))
         output_dir = workdir / "files"
         output_dir.mkdir(mode=0o700)
-        command = [
-            sys.executable, "-m", "gallery_dl",
-            "--no-input",
-            "--destination", str(output_dir),
-            "--filename", "{num:>03}.{extension}",
-            "--restrict-filenames", "ascii",
-            canonical_url,
-        ]
         environment = os.environ.copy()
         for key in (
             "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT",
@@ -635,18 +626,19 @@ class YtDlpAdapter(PlatformAdapter):
         environment["PYTHONNOUSERSITE"] = "1"
         environment["HOME"] = str(workdir)
         environment["XDG_CONFIG_HOME"] = str(workdir / "config")
-        process = None
-        try:
+        processes: list[asyncio.subprocess.Process] = []
+
+        async def run_command(command: list[str], timeout: int) -> None:
             process = await asyncio.create_subprocess_exec(
-                *command,
-                cwd=str(workdir),
+                *command, cwd=str(workdir),
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.DEVNULL,
                 env=environment,
                 start_new_session=(os.name != "nt"),
             )
+            processes.append(process)
             try:
-                await asyncio.wait_for(process.wait(), timeout=max_seconds)
+                await asyncio.wait_for(process.wait(), timeout=timeout)
             except TimeoutError as exc:
                 if os.name != "nt":
                     try:
@@ -658,43 +650,131 @@ class YtDlpAdapter(PlatformAdapter):
                 await process.communicate()
                 raise ValueError("download_timed_out") from exc
             if process.returncode != 0:
-                raise ValueError("gallery_download_failed")
+                raise ValueError("media_processing_failed")
 
-            files = [
+        try:
+            gallery_command = [
+                sys.executable, "-m", "gallery_dl",
+                "--no-input",
+                "--destination", str(output_dir),
+                "--filename", "{num:>03}.{extension}",
+                "--restrict-filenames", "ascii",
+                canonical_url,
+            ]
+            await run_command(gallery_command, max_seconds)
+            images = sorted(
                 path for path in output_dir.rglob("*")
                 if path.is_file() and not path.is_symlink()
-            ]
-            if not files or len(files) > 100:
+                and path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+            )
+            if not images or len(images) > 100:
                 raise ValueError("gallery_output_invalid")
-            total = 0
-            for path in files:
-                total += path.stat().st_size
-                if total > max_bytes:
-                    raise ValueError("media_file_too_large")
-            if total <= 0:
-                raise ValueError("empty_media_file")
-
-            with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
-                for index, path in enumerate(files, start=1):
-                    suffix = re.sub(r"[^A-Za-z0-9]", "", path.suffix.lower().lstrip("."))[:10] or "bin"
-                    archive.write(path, arcname=f"media-{index:03d}.{suffix}")
-            archive_size = target.stat().st_size
-            if archive_size <= 0 or archive_size > max_bytes:
-                target.unlink(missing_ok=True)
+            total = sum(path.stat().st_size for path in images)
+            if total <= 0 or total > max_bytes:
                 raise ValueError("media_file_too_large")
+
+            audio_path: Path | None = None
+            audio_duration: float | None = None
+            if self.platform_id == "tiktok":
+                parsed = urlsplit(canonical_url)
+                photo_path = re.sub(r"/photo/(\\d+)", r"/video/\\1", parsed.path, count=1)
+                audio_url = parsed._replace(path=photo_path).geturl()
+                try:
+                    audio_info = await self._get_info(audio_url)
+                    audio_formats = [
+                        item for item in audio_info.get("formats", [])
+                        if isinstance(item, dict)
+                        and item.get("vcodec") == "none"
+                        and item.get("acodec") not in (None, "none")
+                        and not item.get("has_drm")
+                    ]
+                    if audio_formats:
+                        audio_duration = _number(audio_info.get("duration"))
+                        audio_template = str(workdir / "sound.%(ext)s")
+                        audio_command = [
+                            sys.executable, "-m", "yt_dlp",
+                            "--ignore-config", "--no-playlist", "--no-warnings",
+                            "--no-cache-dir", "--no-overwrites", "--no-continue",
+                            "--socket-timeout", "12", "--retries", "1",
+                            "--fragment-retries", "1", "--js-runtimes", "node",
+                            "--format", "bestaudio",
+                            "--max-filesize", str(max_bytes - total),
+                            "--output", audio_template, audio_url,
+                        ]
+                        await run_command(audio_command, max_seconds)
+                        audio_files = [
+                            path for path in workdir.glob("sound.*")
+                            if path.is_file() and not path.is_symlink()
+                        ]
+                        if audio_files:
+                            audio_path = audio_files[0]
+                            total += audio_path.stat().st_size
+                            if total > max_bytes:
+                                raise ValueError("media_file_too_large")
+                except ValueError:
+                    raise
+                except Exception:
+                    # Some photo posts have no downloadable sound track.
+                    audio_path = None
+
+            ffmpeg = _ffmpeg_binary()
+            if not ffmpeg:
+                raise ValueError("ffmpeg_unavailable")
+            concat_file = workdir / "slides.txt"
+            slide_duration = (
+                max(0.5, float(audio_duration) / len(images))
+                if audio_path and audio_duration
+                else 3.0
+            )
+            with concat_file.open("w", encoding="utf-8") as stream:
+                for image in images:
+                    safe_name = image.relative_to(workdir).as_posix().replace("'", "'\\''")
+                    stream.write(f"file '{safe_name}'\\n")
+                    stream.write(f"duration {slide_duration:.4f}\\n")
+                last_name = images[-1].relative_to(workdir).as_posix().replace("'", "'\\''")
+                stream.write(f"file '{last_name}'\\n")
+
+            command = [
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "concat", "-safe", "0", "-i", str(concat_file),
+            ]
+            if audio_path:
+                command += ["-i", str(audio_path)]
+            command += [
+                "-map", "0:v:0",
+            ]
+            if audio_path:
+                command += ["-map", "1:a:0"]
+            command += [
+                "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
+                       "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                "-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            ]
+            if audio_path:
+                command += ["-c:a", "aac", "-b:a", "192k", "-shortest"]
+            else:
+                command += ["-an"]
+            command += ["-movflags", "+faststart", "-t", str(max_seconds), str(target)]
+            await run_command(command, max_seconds)
+
+            output_size = target.stat().st_size if target.exists() else 0
+            if output_size <= 0 or output_size > max_bytes:
+                target.unlink(missing_ok=True)
+                raise ValueError("media_file_too_large" if output_size > max_bytes else "empty_media_file")
             if progress_callback is not None:
                 await progress_callback(99)
-            return archive_size, "application/zip", f"{_gallery_source_id(canonical_url)}-media.zip"
+            return output_size, "video/mp4", f"{_gallery_source_id(canonical_url)}.mp4"
         finally:
-            if process is not None and process.returncode is None:
-                if os.name != "nt":
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                else:
-                    process.kill()
-                await process.communicate()
+            for process in processes:
+                if process.returncode is None:
+                    if os.name != "nt":
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    else:
+                        process.kill()
+                    await process.communicate()
             shutil.rmtree(workdir, ignore_errors=True)
 
     async def close(self) -> None:
