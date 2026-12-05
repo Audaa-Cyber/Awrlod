@@ -376,3 +376,65 @@ def test_gallery_download_renders_images_as_mp4_when_no_sound(monkeypatch, tmp_p
     concat_content = next(command[1] for command in commands if command[0] == "concat-content")
     assert "duration 3.0000" in concat_content
 
+
+
+def test_facebook_photo_post_soundtrack_is_muxed_when_exposed(monkeypatch, tmp_path):
+    adapter = YtDlpAdapter("facebook")
+    url = "https://www.facebook.com/user/photo.php?fbid=123456"
+    commands = []
+
+    async def get_info(candidate):
+        assert candidate == url
+        return {
+            "duration": 8,
+            "formats": [{
+                "format_id": "audio", "vcodec": "none",
+                "acodec": "mp4a.40.2",
+            }],
+        }
+
+    monkeypatch.setattr(adapter, "_get_info", get_info)
+    monkeypatch.setattr("app.adapters.ytdlp._ffmpeg_binary", lambda: "ffmpeg")
+
+    class FakeProcess:
+        returncode = None
+        def __init__(self, command):
+            self.command = command
+        async def wait(self):
+            command = self.command
+            if "gallery_dl" in command:
+                destination = Path(command[command.index("--destination") + 1])
+                (destination / "001.jpg").write_bytes(b"photo")
+            elif "yt_dlp" in command:
+                output = command[command.index("--output") + 1]
+                Path(output.replace("%(ext)s", "m4a")).write_bytes(b"soundtrack")
+            else:
+                Path(command[-1]).write_bytes(b"merged-mp4")
+            self.returncode = 0
+            return 0
+        async def communicate(self):
+            return b"", b""
+        def kill(self):
+            self.returncode = -9
+
+    async def fake_exec(*command, **kwargs):
+        commands.append(list(command))
+        return FakeProcess(list(command))
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    target = tmp_path / "facebook-gallery.part"
+    size, content_type, filename = asyncio.run(
+        adapter.download_to_file(
+            url, _gallery_format("facebook").format_id,
+            target, 1024 * 1024, 30,
+        )
+    )
+    assert size == len(b"merged-mp4")
+    assert content_type == "video/mp4"
+    assert filename == "123456.mp4"
+    audio_command = next(command for command in commands if "yt_dlp" in command)
+    assert audio_command[audio_command.index("--format") + 1] == "bestaudio"
+    assert audio_command[-1] == url
+    ffmpeg_command = next(command for command in commands if command[0] == "ffmpeg")
+    assert "1:a:0" in ffmpeg_command
+    assert ffmpeg_command[-3:-1] == ["-f", "mp4"]
