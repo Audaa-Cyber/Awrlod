@@ -231,6 +231,13 @@ PLATFORM_NOT_ENABLED = UserError(
     status_code=503,
 )
 
+NO_FORMATS_AVAILABLE = UserError(
+    message="We found the video, but the platform didn't provide a downloadable format.",
+    action="Try another public video or check back later. Some platforms restrict media access.",
+    category="platform",
+    status_code=422,
+)
+
 PLATFORM_EXTRACTION_FAILED = UserError(
     message="We couldn't get this video's details from the platform.",
     action="Try again in a moment. If it keeps happening, the video may not be supported.",
