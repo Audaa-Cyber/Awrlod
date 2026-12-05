@@ -266,6 +266,8 @@ def test_tiktok_photo_audio_is_downloaded_and_muxed_into_slideshow(monkeypatch, 
     assert "-map" in ffmpeg_command
     assert "1:a:0" in ffmpeg_command
     assert "-shortest" in ffmpeg_command
+    assert ffmpeg_command[ffmpeg_command.index("-threads") + 1] == "1"
+    assert ffmpeg_command[ffmpeg_command.index("-preset") + 1] == "ultrafast"
     assert ffmpeg_command[-3:-1] == ["-f", "mp4"]
 
 
