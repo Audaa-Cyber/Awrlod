@@ -112,13 +112,13 @@ def _gallery_format(platform_id: str = "") -> MediaFormat:
         format_id=_format_token("gallery", None),
         container="mp4",
         video_codec="h264",
-        audio_codec="aac" if platform_id == "tiktok" else None,
+        audio_codec="aac",
         width=1080,
         height=1920,
         bitrate_kbps=None,
         file_size_bytes=None,
         has_video=True,
-        has_audio=platform_id == "tiktok",
+        has_audio=True,
     )
 
 
