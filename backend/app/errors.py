@@ -534,10 +534,35 @@ def from_internal(code_or_message: str) -> UserError:
 
 
 def from_exception(exc: BaseException) -> UserError:
-    """Return a user-safe error for a raised exception."""
+    """Map provider failures to safe responses without leaking extractor output.
+
+    yt-dlp/provider messages vary between releases. Recognize common refusal
+    classes, but never expose the raw provider message to the browser.
+    """
     if isinstance(exc, ValueError):
-        return from_internal(str(exc))
-    return UNEXPECTED_ERROR
+        mapped = from_internal(str(exc))
+        if mapped is not UNEXPECTED_ERROR:
+            return mapped
+
+    message = str(exc).casefold()
+    if any(term in message for term in (
+        "sign in to confirm", "confirm you're not a bot", "confirm you are not a bot",
+        "login required", "authentication required", "private video",
+        "members-only", "age-restricted", "video unavailable",
+    )):
+        return PLATFORM_EXTRACTION_FAILED
+    if any(term in message for term in (
+        "http error 429", "too many requests", "rate limit exceeded",
+    )):
+        return PLATFORM_TOO_SLOW
+    if any(term in message for term in (
+        "timed out", "timeout", "temporary failure in name resolution",
+        "connection reset", "connection refused", "network is unreachable",
+    )):
+        return SERVICE_UNREACHABLE
+    if "unsupported url" in message or "no suitable extractor" in message:
+        return PLATFORM_NOT_ENABLED
+    return PLATFORM_EXTRACTION_FAILED
 
 
 def http_detail(user_error: UserError) -> dict[str, str]:
