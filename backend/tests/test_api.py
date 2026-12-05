@@ -489,3 +489,35 @@ def test_page_view_endpoint_records_only_an_aggregate_counter(monkeypatch):
     response = client.post("/api/v1/metrics/page-view")
     assert response.status_code == 204
     assert calls == ["page_load"]
+
+
+def test_search_returns_clear_error_when_provider_has_no_downloadable_formats(monkeypatch, tmp_path):
+    from app.adapters.base import VideoMetadata
+    from app.adapters.registry import adapter_registry
+
+    class MetadataOnlyAdapter:
+        async def get_metadata(self, canonical_url):
+            return VideoMetadata(
+                platform="youtube",
+                source_id="dQw4w9WgXcQ",
+                title="Metadata-only video",
+                thumbnail_url=None,
+                duration_seconds=60,
+            )
+
+        async def get_formats(self, canonical_url):
+            return []
+
+    monkeypatch.setenv("AWRLOD_QUOTA_HMAC_SECRET", "test-secret-that-is-at-least-32-bytes")
+    monkeypatch.setenv("AWRLOD_QUOTA_DB_PATH", str(tmp_path / "quota-empty-formats.sqlite3"))
+    monkeypatch.setattr(adapter_registry, "get", lambda _platform_id: MetadataOnlyAdapter())
+
+    response = client.post(
+        "/api/v1/search",
+        json={"url": "https://youtu.be/dQw4w9WgXcQ"},
+    )
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert "didn't provide a downloadable format" in detail["message"]
+    assert detail["category"] == "platform"
