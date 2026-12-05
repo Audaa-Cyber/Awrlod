@@ -252,29 +252,37 @@ def test_gallery_routing_does_not_misclassify_mixed_video_posts():
     assert not _is_image_gallery_url("youtube", "https://youtu.be/123456")
 
 
-def test_photo_post_exposes_one_zip_format_and_metadata():
+def test_photo_post_exposes_one_mp4_format_and_metadata():
     adapter = YtDlpAdapter("tiktok")
     url = "https://www.tiktok.com/@creator/photo/123456"
     metadata = asyncio.run(adapter.get_metadata(url))
     formats = asyncio.run(adapter.get_formats(url))
     assert metadata.source_id == "123456"
     assert metadata.creator_name == "creator"
-    assert formats == [_gallery_format()]
-    assert formats[0].container == "zip"
-    assert not formats[0].has_video
-    assert not formats[0].has_audio
+    assert formats == [_gallery_format("tiktok")]
+    assert formats[0].container == "mp4"
+    assert formats[0].has_video
+    assert formats[0].has_audio
 
 
-def test_gallery_download_packages_images_as_zip(monkeypatch, tmp_path):
+def test_gallery_download_renders_images_as_mp4_when_no_sound(monkeypatch, tmp_path):
     adapter = YtDlpAdapter("tiktok")
-    captured = {}
+    commands = []
+    monkeypatch.setattr(adapter, "_get_info", lambda _url: asyncio.sleep(0, result={"formats": []}))
+    monkeypatch.setattr("app.adapters.ytdlp._ffmpeg_binary", lambda: "ffmpeg")
 
     class FakeProcess:
-        returncode = 0
+        returncode = None
+        def __init__(self, command):
+            self.command = command
         async def wait(self):
-            destination = Path(captured["command"][captured["command"].index("--destination") + 1])
-            (destination / "photo-one.jpg").write_bytes(b"first-image")
-            (destination / "photo-two.webp").write_bytes(b"second-image")
+            if "-m" in self.command and "gallery_dl" in self.command:
+                destination = Path(self.command[self.command.index("--destination") + 1])
+                (destination / "001.jpg").write_bytes(b"first-image")
+                (destination / "002.webp").write_bytes(b"second-image")
+            else:
+                Path(self.command[-1]).write_bytes(b"rendered-mp4")
+            self.returncode = 0
             return 0
         async def communicate(self):
             return b"", b""
@@ -282,25 +290,27 @@ def test_gallery_download_packages_images_as_zip(monkeypatch, tmp_path):
             self.returncode = -9
 
     async def fake_exec(*command, **kwargs):
-        captured["command"] = list(command)
-        return FakeProcess()
+        commands.append(list(command))
+        return FakeProcess(list(command))
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
-    target = tmp_path / "gallery.zip"
+    target = tmp_path / "gallery.part"
     size, content_type, filename = asyncio.run(
         adapter.download_to_file(
             "https://www.tiktok.com/@creator/photo/123456",
-            _gallery_format().format_id,
+            _gallery_format("tiktok").format_id,
             target,
             1024 * 1024,
             30,
         )
     )
-    assert size == target.stat().st_size
-    assert content_type == "application/zip"
-    assert filename == "123456-media.zip"
-    import zipfile
-    with zipfile.ZipFile(target) as archive:
-        assert archive.namelist() == ["media-001.jpg", "media-002.webp"]
-        assert archive.read("media-001.jpg") == b"first-image"
-    assert "--no-input" in captured["command"]
+    assert size == len(b"rendered-mp4")
+    assert content_type == "video/mp4"
+    assert filename == "123456.mp4"
+    assert target.read_bytes() == b"rendered-mp4"
+    assert any("gallery_dl" in command for command in commands)
+    ffmpeg_command = next(command for command in commands if command[0] == "ffmpeg")
+    assert "-an" in ffmpeg_command
+    concat_file = Path(ffmpeg_command[ffmpeg_command.index("-i") + 1])
+    assert "duration 3.0000" in concat_file.read_text()
+
