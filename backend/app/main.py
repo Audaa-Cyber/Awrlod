@@ -5,6 +5,7 @@ registered, reviewed platform adapters. No adapter is enabled by default.
 """
 import asyncio
 import ipaddress
+import logging
 import hashlib
 import hmac
 import os
@@ -70,6 +71,8 @@ from app.schemas import (
     SearchResponse,
 )
 from app.url_validation import InvalidVideoURL, validate_video_url
+
+logger = logging.getLogger(__name__)
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 register_enabled_ytdlp_adapters()
@@ -285,6 +288,9 @@ async def search_video(request: InspectRequest, http_request: Request, response:
     try:
         metadata, formats = await asyncio.wait_for(asyncio.gather(metadata_task, formats_task), timeout=15)
     except TimeoutError as exc:
+        metadata_task.cancel()
+        formats_task.cancel()
+        await asyncio.gather(metadata_task, formats_task, return_exceptions=True)
         await asyncio.to_thread(_record_metric, "search_failure", platform.id)
         user_error = PLATFORM_TOO_SLOW
         raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error)) from exc
