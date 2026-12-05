@@ -754,7 +754,7 @@ class YtDlpAdapter(PlatformAdapter):
                 command += ["-c:a", "aac", "-b:a", "192k", "-shortest"]
             else:
                 command += ["-an"]
-            command += ["-movflags", "+faststart", "-t", str(max_seconds), str(target)]
+            command += ["-movflags", "+faststart", "-t", str(max_seconds), "-f", "mp4", str(target)]
             await run_command(command, max_seconds)
 
             output_size = target.stat().st_size if target.exists() else 0
