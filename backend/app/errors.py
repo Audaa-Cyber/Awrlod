@@ -567,7 +567,9 @@ def from_exception(exc: BaseException) -> UserError:
         "connection reset", "connection refused", "network is unreachable",
     )):
         return SERVICE_UNREACHABLE
-    if "unsupported url" in message or "no suitable extractor" in message:
+    if "unsupported url" in message:
+        return UNSUPPORTED_CONTENT_TYPE
+    if "no suitable extractor" in message:
         return PLATFORM_NOT_ENABLED
     return PLATFORM_EXTRACTION_FAILED
 
