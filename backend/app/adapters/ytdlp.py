@@ -647,7 +647,7 @@ class YtDlpAdapter(PlatformAdapter):
             parsed = urlsplit(canonical_url)
             audio_urls = [canonical_url]
             if self.platform_id == "tiktok" and "/photo/" in parsed.path:
-                companion_path = re.sub(r"/photo/(\\d+)", r"/video/\\1", parsed.path, count=1)
+                companion_path = re.sub(r"/photo/(\d+)", r"/video/\1", parsed.path, count=1)
                 companion_url = parsed._replace(path=companion_path).geturl()
                 if companion_url not in audio_urls:
                     audio_urls.insert(0, companion_url)
@@ -727,6 +727,7 @@ class YtDlpAdapter(PlatformAdapter):
             if audio_path:
                 command += ["-map", "1:a:0"]
             command += [
+                "-filter_threads", "1", "-threads", "1", "-preset", "ultrafast", "-tune", "stillimage",
                 "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
                        "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
                 "-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p",
