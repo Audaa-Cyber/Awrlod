@@ -521,3 +521,11 @@ def test_search_returns_clear_error_when_provider_has_no_downloadable_formats(mo
     detail = response.json()["detail"]
     assert "didn't provide a downloadable format" in detail["message"]
     assert detail["category"] == "platform"
+
+
+
+def test_unsupported_photo_or_post_url_is_reported_as_unsupported_content():
+    from app.errors import UNSUPPORTED_CONTENT_TYPE, from_exception
+
+    mapped = from_exception(Exception("Unsupported URL: https://www.tiktok.com/@creator/photo/123"))
+    assert mapped == UNSUPPORTED_CONTENT_TYPE
