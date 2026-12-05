@@ -4,4 +4,4 @@ cryptography==44.0.3
 python-dotenv==1.2.4
 yt-dlp[default]==2026.11.23
 httpx==0.28.1
-gallery-dl==1.32.14
+gallery-dl==1.32.22
