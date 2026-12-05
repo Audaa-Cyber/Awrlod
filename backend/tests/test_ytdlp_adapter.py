@@ -372,7 +372,7 @@ def test_gallery_download_renders_images_as_mp4_when_no_sound(monkeypatch, tmp_p
     assert any("gallery_dl" in command for command in commands)
     ffmpeg_command = next(command for command in commands if command[0] == "ffmpeg")
     assert "-an" in ffmpeg_command
-    assert ffmpeg_command[ffmpeg_command.index("-f") + 1] == "mp4"
+    assert ffmpeg_command[-3:-1] == ["-f", "mp4"]
     concat_content = next(command[1] for command in commands if command[0] == "concat-content")
     assert "duration 3.0000" in concat_content
 
