@@ -406,7 +406,7 @@ class YtDlpAdapter(PlatformAdapter):
                 return [_gallery_format(self.platform_id)]
             raise
         if not formats and _can_fallback_to_gallery(self.platform_id, canonical_url):
-            return [_gallery_format()]
+            return [_gallery_format(self.platform_id)]
         return formats
 
     async def create_download_asset(self, canonical_url: str, format_id: str) -> DownloadAsset:
@@ -677,7 +677,7 @@ class YtDlpAdapter(PlatformAdapter):
             audio_duration: float | None = None
             if self.platform_id == "tiktok":
                 parsed = urlsplit(canonical_url)
-                photo_path = re.sub(r"/photo/(\\d+)", r"/video/\\1", parsed.path, count=1)
+                photo_path = re.sub(r"/photo/(\d+)", r"/video/\1", parsed.path, count=1)
                 audio_url = parsed._replace(path=photo_path).geturl()
                 try:
                     audio_info = await self._get_info(audio_url)
@@ -729,10 +729,10 @@ class YtDlpAdapter(PlatformAdapter):
             with concat_file.open("w", encoding="utf-8") as stream:
                 for image in images:
                     safe_name = image.relative_to(workdir).as_posix().replace("'", "'\\''")
-                    stream.write(f"file '{safe_name}'\\n")
-                    stream.write(f"duration {slide_duration:.4f}\\n")
+                    stream.write(f"file '{safe_name}'\n")
+                    stream.write(f"duration {slide_duration:.4f}\n")
                 last_name = images[-1].relative_to(workdir).as_posix().replace("'", "'\\''")
-                stream.write(f"file '{last_name}'\\n")
+                stream.write(f"file '{last_name}'\n")
 
             command = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
