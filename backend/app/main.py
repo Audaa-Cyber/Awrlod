@@ -33,6 +33,7 @@ from app.errors import (
     PLATFORM_NOT_ENABLED,
     PLATFORM_TOO_SLOW,
     PLATFORM_EXTRACTION_FAILED,
+    NO_FORMATS_AVAILABLE,
     PLATFORM_MISMATCH,
     PLAYLIST_NOT_SUPPORTED,
     METADATA_INCOMPLETE,
@@ -305,6 +306,13 @@ async def search_video(request: InspectRequest, http_request: Request, response:
     if metadata.platform.strip().lower() != platform.id:
         await asyncio.to_thread(_record_metric, "search_failure", platform.id)
         user_error = PLATFORM_MISMATCH
+        raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
+
+    # Metadata alone is not enough to offer a download. Fail clearly rather
+    # than returning a successful result with an empty format selector.
+    if not formats:
+        await asyncio.to_thread(_record_metric, "search_failure", platform.id)
+        user_error = NO_FORMATS_AVAILABLE
         raise HTTPException(status_code=user_error.status_code, detail=http_detail(user_error))
 
     try:
