@@ -134,6 +134,9 @@ class YtDlpAdapter(PlatformAdapter):
             "fragment_retries": 1,
             "extractor_retries": 1,
             "geo_bypass": False,
+            # Node is installed in the production image, but yt-dlp does not
+            # enable it by default. Enable it for YouTube's EJS challenge solver.
+            "js_runtimes": {"node": {}},
             "ignoreerrors": False,
         }
 
@@ -372,6 +375,7 @@ class YtDlpAdapter(PlatformAdapter):
             "--retries", "1",
             "--fragment-retries", "1",
             "--extractor-retries", "1",
+            "--js-runtimes", "node",
             "--max-filesize", str(max_bytes),
             "--format", selector,
             "--merge-output-format", media_format.container,
