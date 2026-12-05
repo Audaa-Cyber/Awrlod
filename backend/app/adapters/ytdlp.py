@@ -86,7 +86,7 @@ def _is_image_gallery_url(platform_id: str, url: str) -> bool:
     if platform_id == "instagram":
         return host in {"instagram.com"} and (path.startswith("/p/") or path.startswith("/tv/"))
     if platform_id == "x":
-        return host in {"x.com", "twitter.com"} and bool(re.search(r"/status/\\d+", path))
+        return host in {"x.com", "twitter.com"} and bool(re.search(r"/status/\d+", path))
     if platform_id == "facebook":
         return host in {"facebook.com", "m.facebook.com", "fb.watch"} and (
             "/photo" in path or "/photos/" in path or "/posts/" in path
@@ -641,8 +641,8 @@ class YtDlpAdapter(PlatformAdapter):
 
             with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
                 for index, path in enumerate(files, start=1):
-                    extension = re.sub(r"[^A-Za-z0-9]", "", path.suffix.lower())[:10] or ".bin"
-                    archive.write(path, arcname=f"image-{index:03d}{extension}")
+                    suffix = re.sub(r"[^A-Za-z0-9]", "", path.suffix.lower().lstrip("."))[:10] or "bin"
+                    archive.write(path, arcname=f"media-{index:03d}.{suffix}")
             archive_size = target.stat().st_size
             if archive_size <= 0 or archive_size > max_bytes:
                 target.unlink(missing_ok=True)
