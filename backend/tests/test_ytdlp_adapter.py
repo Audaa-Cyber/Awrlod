@@ -206,6 +206,68 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
     assert target.read_bytes() == b"authorized-video-data"
 
 
+def test_tiktok_photo_audio_is_downloaded_and_muxed_into_slideshow(monkeypatch, tmp_path):
+    adapter = YtDlpAdapter("tiktok")
+    commands = []
+    audio_info = {
+        "duration": 12,
+        "formats": [{
+            "format_id": "audio", "vcodec": "none", "acodec": "mp4a.40.2",
+        }],
+    }
+    async def get_info(url):
+        assert "/video/123456" in url
+        return audio_info
+    monkeypatch.setattr(adapter, "_get_info", get_info)
+    monkeypatch.setattr("app.adapters.ytdlp._ffmpeg_binary", lambda: "ffmpeg")
+
+    class FakeProcess:
+        returncode = None
+        def __init__(self, command):
+            self.command = command
+        async def wait(self):
+            command = self.command
+            if "gallery_dl" in command:
+                destination = Path(command[command.index("--destination") + 1])
+                (destination / "001.jpg").write_bytes(b"first-image")
+                (destination / "002.jpg").write_bytes(b"second-image")
+            elif "yt_dlp" in command:
+                output = command[command.index("--output") + 1]
+                Path(output.replace("%(ext)s", "m4a")).write_bytes(b"soundtrack")
+            else:
+                Path(command[-1]).write_bytes(b"video-with-audio")
+            self.returncode = 0
+            return 0
+        async def communicate(self):
+            return b"", b""
+        def kill(self):
+            self.returncode = -9
+
+    async def fake_exec(*command, **kwargs):
+        commands.append(list(command))
+        return FakeProcess(list(command))
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    target = tmp_path / "slideshow.part"
+    size, content_type, filename = asyncio.run(
+        adapter.download_to_file(
+            "https://www.tiktok.com/@creator/photo/123456",
+            _gallery_format("tiktok").format_id,
+            target, 1024 * 1024, 30,
+        )
+    )
+    assert size == len(b"video-with-audio")
+    assert content_type == "video/mp4"
+    assert filename == "123456.mp4"
+    audio_command = next(command for command in commands if "yt_dlp" in command)
+    assert audio_command[audio_command.index("--format") + 1] == "bestaudio"
+    assert "https://www.tiktok.com/@creator/video/123456" in audio_command
+    ffmpeg_command = next(command for command in commands if command[0] == "ffmpeg")
+    assert "-map" in ffmpeg_command
+    assert "1:a:0" in ffmpeg_command
+    assert "-shortest" in ffmpeg_command
+
+
 def test_platform_registration_requires_explicit_allowlist(monkeypatch):
     from app.adapters.registry import AdapterRegistry
     import app.adapters.registry as registry_module
