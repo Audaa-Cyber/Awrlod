@@ -77,22 +77,49 @@ def _ffmpeg_binary() -> str | None:
 
 
 def _is_image_gallery_url(platform_id: str, url: str) -> bool:
-    """Recognize post URL shapes that need gallery-dl rather than yt-dlp."""
+    """Recognize URL shapes that are unambiguously image-first posts."""
     parsed = urlsplit(url)
     host = (parsed.hostname or "").lower().removeprefix("www.")
     path = parsed.path.lower()
     if platform_id == "tiktok":
         return host in {"tiktok.com", "m.tiktok.com"} and "/photo/" in path
-    if platform_id == "instagram":
-        return host in {"instagram.com"} and (path.startswith("/p/") or path.startswith("/tv/"))
-    if platform_id == "x":
-        return host in {"x.com", "twitter.com"} and bool(re.search(r"/status/\d+", path))
     if platform_id == "facebook":
-        return host in {"facebook.com", "m.facebook.com", "fb.watch"} and (
-            "/photo" in path or "/photos/" in path or "/posts/" in path
+        return host in {"facebook.com", "m.facebook.com"} and (
+            "/photo" in path or "/photos/" in path
         )
     return False
 
+
+def _can_fallback_to_gallery(platform_id: str, url: str) -> bool:
+    """Allow photo-only post fallback without misrouting video posts."""
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    path = parsed.path.lower()
+    if platform_id == "instagram":
+        return host == "instagram.com" and (
+            path.startswith("/p/") or path.startswith("/reel/") or path.startswith("/tv/")
+        )
+    if platform_id == "x":
+        return host in {"x.com", "twitter.com"} and bool(re.search(r"/status/\d+", path))
+    if platform_id == "facebook":
+        return host in {"facebook.com", "m.facebook.com"} and (
+            "/posts/" in path or "/permalink.php" in path or "/photo" in path or "/photos/" in path
+        )
+    return False
+
+
+def _gallery_metadata(platform_id: str, url: str) -> VideoMetadata:
+    parsed = urlsplit(url)
+    creator_match = re.search(r"/@([^/]+)/", parsed.path)
+    creator = creator_match.group(1) if creator_match else None
+    return VideoMetadata(
+        platform=platform_id,
+        source_id=_gallery_source_id(url),
+        title=f"{platform_id.upper()} media post",
+        thumbnail_url=None,
+        duration_seconds=None,
+        creator_name=creator,
+    )
 
 def _gallery_source_id(url: str) -> str:
     parts = [part for part in urlsplit(url).path.split("/") if part]
@@ -320,18 +347,13 @@ class YtDlpAdapter(PlatformAdapter):
 
     async def get_metadata(self, canonical_url: str) -> VideoMetadata:
         if _is_image_gallery_url(self.platform_id, canonical_url):
-            parsed = urlsplit(canonical_url)
-            creator_match = re.search(r"/@([^/]+)/", parsed.path)
-            creator = creator_match.group(1) if creator_match else None
-            return VideoMetadata(
-                platform=self.platform_id,
-                source_id=_gallery_source_id(canonical_url),
-                title=f"{self.platform_id.upper()} media post",
-                thumbnail_url=None,
-                duration_seconds=None,
-                creator_name=creator,
-            )
-        info = await self._get_info(canonical_url)
+            return _gallery_metadata(self.platform_id, canonical_url)
+        try:
+            info = await self._get_info(canonical_url)
+        except Exception:
+            if _can_fallback_to_gallery(self.platform_id, canonical_url):
+                return _gallery_metadata(self.platform_id, canonical_url)
+            raise
         source_id = str(info.get("id") or "")
         title = str(info.get("title") or "").strip()
         if not source_id or not title:
@@ -377,8 +399,16 @@ class YtDlpAdapter(PlatformAdapter):
     async def get_formats(self, canonical_url: str) -> list[MediaFormat]:
         if _is_image_gallery_url(self.platform_id, canonical_url):
             return [_gallery_format()]
-        info = await self._get_info(canonical_url)
-        return [item[0] for item in self._build_formats(info)]
+        try:
+            info = await self._get_info(canonical_url)
+            formats = [item[0] for item in self._build_formats(info)]
+        except Exception:
+            if _can_fallback_to_gallery(self.platform_id, canonical_url):
+                return [_gallery_format()]
+            raise
+        if not formats and _can_fallback_to_gallery(self.platform_id, canonical_url):
+            return [_gallery_format()]
+        return formats
 
     async def create_download_asset(self, canonical_url: str, format_id: str) -> DownloadAsset:
         # yt-dlp downloads and merges into a private job file; it does not expose a
@@ -394,12 +424,17 @@ class YtDlpAdapter(PlatformAdapter):
         max_seconds: int,
         progress_callback: Callable[[int], Awaitable[None]] | None = None,
     ) -> tuple[int, str, str]:
-        if _is_image_gallery_url(self.platform_id, canonical_url):
-            if format_id != _gallery_format().format_id:
+        if format_id == _gallery_format().format_id:
+            if not (
+                _is_image_gallery_url(self.platform_id, canonical_url)
+                or _can_fallback_to_gallery(self.platform_id, canonical_url)
+            ):
                 raise ValueError("format_no_longer_available")
             return await self._download_gallery_to_file(
                 canonical_url, target, max_bytes, max_seconds, progress_callback
             )
+        if _is_image_gallery_url(self.platform_id, canonical_url):
+            raise ValueError("format_no_longer_available")
         info = await self._get_info(canonical_url)
         choices = self._build_formats(info)
         selected = next((item for item in choices if item[0].format_id == format_id), None)
