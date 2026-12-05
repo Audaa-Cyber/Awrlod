@@ -189,7 +189,7 @@ export default function Home() {
   }, [activeJobId, activeJobStatus, retryCount]);
   async function searchLink() {
     const value = url.trim();
-    if (!value) { setResult("invalid"); setApiMessage("Paste a video link before searching."); return; }
+    if (!value) { setResult("invalid"); setApiMessage("Paste a media link before searching."); return; }
     setResult("checking"); setDetected(null); setApiMessage("");
     try {
       const response = await fetch("/api/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: value }) });
@@ -272,7 +272,7 @@ export default function Home() {
 
   async function searchBulkLinks() {
     const links = [...new Set(bulkInput.split(/\r?\n/).map((item) => item.trim()).filter(Boolean))];
-    if (links.length < 1 || links.length > 8) { setBulkError("Add between 1 and 8 video links, one per line."); return; }
+    if (links.length < 1 || links.length > 8) { setBulkError("Add between 1 and 8 media links, one per line."); return; }
     setBulkSearching(true); setBulkError(""); setBulkItems([]); setDownloadJob(null);
     try {
       const results = await Promise.all(links.map(async (link, index): Promise<BulkItem> => {
@@ -343,7 +343,7 @@ export default function Home() {
             {!bulkMode && <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
               <Link2 className="url-leading-icon" size={19} aria-hidden="true" />
               <label className="sr-only" htmlFor="video-url">Video link</label>
-              <input id="video-url" type="url" disabled={downloadJobActive} inputMode="url" autoComplete="url" spellCheck={false} placeholder="Paste video link here..." value={url} onChange={(event) => { setUrl(event.target.value); resetResult(); }} aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
+              <input id="video-url" type="url" disabled={downloadJobActive} inputMode="url" autoComplete="url" spellCheck={false} placeholder="Paste video or photo post link here..." value={url} onChange={(event) => { setUrl(event.target.value); resetResult(); }} aria-invalid={result === "invalid"} aria-describedby="search-feedback" />
               <button className="paste-button" type="button" disabled={downloadJobActive} onClick={() => url ? (setUrl(""), resetResult()) : void pasteLink()} aria-label={url ? "Clear link" : "Paste from clipboard"}>{url ? <CloseIcon size={16} /> : <Clipboard size={16} />}<span>{url ? "Clear" : "Paste"}</span></button>
               <span className="form-divider" />
               <div className="platform-select-wrap">
@@ -381,7 +381,7 @@ export default function Home() {
             </form>}
             {bulkMode && <div className="bulk-tool">
               <label htmlFor="bulk-video-links">Video links <span>One link per line · maximum 8</span></label>
-              <textarea id="bulk-video-links" value={bulkInput} disabled={bulkJobActive} onChange={(event) => setBulkInput(event.target.value)} placeholder="Paste video links here, one per line..." rows={5} />
+              <textarea id="bulk-video-links" value={bulkInput} disabled={bulkJobActive} onChange={(event) => setBulkInput(event.target.value)} placeholder="Paste media links here, one per line..." rows={5} />
               <button className="search-button bulk-search-button" type="button" onClick={() => void searchBulkLinks()} disabled={bulkSearching || bulkJobActive}>{bulkSearching ? "Checking videos…" : "Find videos"}<Search size={17} /></button>
               {bulkError && <p className="bulk-error" role="alert">{bulkError}</p>}
               {bulkItems.length > 0 && <div className="bulk-item-list">
@@ -462,7 +462,7 @@ export default function Home() {
         </section>
 
         <section className="benefits" aria-label="Awrlod benefits">
-          <article className="benefit"><Zap size={23} strokeWidth={1.7} /><h2>Easy to use</h2><p>Check a video link in just a few steps.</p></article>
+          <article className="benefit"><Zap size={23} strokeWidth={1.7} /><h2>Easy to use</h2><p>Check a video or photo post in just a few steps.</p></article>
           <article className="benefit"><Check size={23} strokeWidth={1.7} /><h2>No account</h2><p>No sign-up, profile, or saved download history.</p></article>
           <article className="benefit"><LockKeyhole size={23} strokeWidth={1.7} /><h2>Privacy-minded</h2><p>Designed around temporary processing, not a personal media library.</p></article>
         </section>
@@ -494,8 +494,8 @@ export default function Home() {
         <section className="content-section faq-section" id="faq">
           <div className="section-heading"><div><span className="section-kicker">FREQUENTLY ASKED QUESTIONS</span><h2>Good to know.</h2></div><p></p></div>
           <div className="faq-list">
-            <details><summary>What is Awrlod?</summary><p>Awrlod is a simple video link tool. Paste a link to check its source and whether downloading is currently available.</p></details>
-            <details><summary>How do I use Awrlod?</summary><p>Copy the video link, paste it into the box, choose the platform and select Search. If downloading is supported for that video, the available options will appear here.</p></details>
+            <details><summary>What is Awrlod?</summary><p>Awrlod is a simple media link tool. Paste a link to check its source and whether downloading is currently available.</p></details>
+            <details><summary>How do I use Awrlod?</summary><p>Copy a video or photo post link, paste it into the box, choose the platform and select Search. If downloading is supported for that post, the available options will appear here.</p></details>
             <details><summary>Can I download videos right now?</summary><p>Downloading is available only for platforms explicitly enabled by the deployment. When a source is enabled, Awrlod shows the formats it actually provides.</p></details>
             <details><summary>Which platforms can I use?</summary><p>Awrlod currently recognizes links from YouTube, TikTok, Instagram, Facebook and X. Link recognition does not mean that video downloads are available for that platform.</p></details>
             <details><summary>Can I choose the video quality?</summary><p>When downloads become available, you’ll be able to choose from the qualities actually provided for that video. If 1080p or 4K isn&apos;t available, it won&apos;t be offered.</p></details>
@@ -510,7 +510,7 @@ export default function Home() {
 
         <footer className="site-footer">
           <div className="footer-cta">
-            <div><span className="footer-heading">READY WHEN YOU ARE</span><h2>Have a video link ready?</h2><p>Check what’s available in a few seconds.</p></div>
+            <div><span className="footer-heading">READY WHEN YOU ARE</span><h2>Have a media link ready?</h2><p>Check what’s available in a few seconds.</p></div>
             <a className="footer-cta-button" href="#download">Start downloading <span aria-hidden="true">↗</span></a>
           </div>
           <div className="footer-main">
