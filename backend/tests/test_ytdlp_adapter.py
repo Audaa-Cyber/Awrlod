@@ -9,6 +9,8 @@ from app.adapters.ytdlp import (
     YtDlpAdapter,
     _decode_format_token,
     _format_token,
+    _is_image_gallery_url,
+    _gallery_format,
 )
 
 
@@ -232,3 +234,67 @@ def test_platform_registration_requires_explicit_allowlist(monkeypatch):
     monkeypatch.setenv("AWRLOD_YOUTUBE_WRITTEN_APPROVAL", "true")
     assert register_enabled_ytdlp_adapters() == ("youtube",)
     assert registry.is_available("youtube") is True
+
+
+
+def test_photo_post_urls_use_gallery_downloader():
+    assert _is_image_gallery_url("tiktok", "https://www.tiktok.com/@creator/photo/123456")
+    assert _is_image_gallery_url("instagram", "https://www.instagram.com/p/ABC123/")
+    assert _is_image_gallery_url("x", "https://x.com/user/status/123456")
+    assert _is_image_gallery_url("facebook", "https://www.facebook.com/user/posts/123456")
+    assert not _is_image_gallery_url("tiktok", "https://www.tiktok.com/@creator/video/123456")
+    assert not _is_image_gallery_url("youtube", "https://youtu.be/123456")
+
+
+def test_photo_post_exposes_one_zip_format_and_metadata():
+    adapter = YtDlpAdapter("tiktok")
+    url = "https://www.tiktok.com/@creator/photo/123456"
+    metadata = asyncio.run(adapter.get_metadata(url))
+    formats = asyncio.run(adapter.get_formats(url))
+    assert metadata.source_id == "123456"
+    assert metadata.creator_name == "creator"
+    assert formats == [_gallery_format()]
+    assert formats[0].container == "zip"
+    assert not formats[0].has_video
+    assert not formats[0].has_audio
+
+
+def test_gallery_download_packages_images_as_zip(monkeypatch, tmp_path):
+    adapter = YtDlpAdapter("tiktok")
+    captured = {}
+
+    class FakeProcess:
+        returncode = 0
+        async def wait(self):
+            destination = Path(captured["command"][captured["command"].index("--destination") + 1])
+            (destination / "photo-one.jpg").write_bytes(b"first-image")
+            (destination / "photo-two.webp").write_bytes(b"second-image")
+            return 0
+        async def communicate(self):
+            return b"", b""
+        def kill(self):
+            self.returncode = -9
+
+    async def fake_exec(*command, **kwargs):
+        captured["command"] = list(command)
+        return FakeProcess()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    target = tmp_path / "gallery.zip"
+    size, content_type, filename = asyncio.run(
+        adapter.download_to_file(
+            "https://www.tiktok.com/@creator/photo/123456",
+            _gallery_format().format_id,
+            target,
+            1024 * 1024,
+            30,
+        )
+    )
+    assert size == target.stat().st_size
+    assert content_type == "application/zip"
+    assert filename == "123456-media.zip"
+    import zipfile
+    with zipfile.ZipFile(target) as archive:
+        assert archive.namelist() == ["media-001.jpg", "media-002.webp"]
+        assert archive.read("media-001.jpg") == b"first-image"
+    assert "--no-input" in captured["command"]
