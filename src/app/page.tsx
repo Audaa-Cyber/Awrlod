@@ -277,17 +277,17 @@ export default function Home() {
     try {
       const results = await Promise.all(links.map(async (link, index): Promise<BulkItem> => {
         const inspectResponse = await fetch("/api/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) });
-        const inspected = await inspectResponse.json() as { platform?: PlatformId; integration_status?: string; detail?: string };
-        if (!inspectResponse.ok || !inspected.platform) throw new Error(inspected.detail || "One of the links is not supported.");
-        if (inspected.integration_status !== "available") throw new Error("A selected platform does not currently have an enabled download integration.");
+        const inspected = await inspectResponse.json() as { platform?: PlatformId; integration_status?: string; detail?: unknown; message?: string };
+        if (!inspectResponse.ok || !inspected.platform) throw new Error(detailMessage(inspected.detail) || "One of the links is not supported.");
+        if (inspected.integration_status !== "available") throw new Error(inspected.message || "A selected platform does not currently have an enabled download integration.");
         const searchResponse = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) });
-        const searched = await searchResponse.json() as SearchPayload & { detail?: string };
-        if (!searchResponse.ok) throw new Error(searched.detail || "Could not retrieve one video's details.");
+        const searched = await searchResponse.json() as SearchPayload & { detail?: unknown };
+        if (!searchResponse.ok) throw new Error(detailMessage(searched.detail) || "Could not retrieve one video's details.");
         if (!searched.formats.length) throw new Error("One video has no available download formats.");
         return { key: String(index) + "-" + link, url: link, metadata: searched.metadata, formats: searched.formats, selectedFormatId: searched.formats[0].format_id };
       }));
       setBulkItems(results);
-    } catch { setBulkError("Could not inspect all links. Please try again."); }
+    } catch (error) { setBulkError(error instanceof Error ? error.message : "Could not inspect all links. Please try again."); }
     finally { setBulkSearching(false); }
   }
 
