@@ -237,12 +237,18 @@ def test_platform_registration_requires_explicit_allowlist(monkeypatch):
 
 
 
-def test_photo_post_urls_use_gallery_downloader():
+def test_gallery_routing_does_not_misclassify_mixed_video_posts():
+    from app.adapters.ytdlp import _can_fallback_to_gallery
+
     assert _is_image_gallery_url("tiktok", "https://www.tiktok.com/@creator/photo/123456")
-    assert _is_image_gallery_url("instagram", "https://www.instagram.com/p/ABC123/")
-    assert _is_image_gallery_url("x", "https://x.com/user/status/123456")
-    assert _is_image_gallery_url("facebook", "https://www.facebook.com/user/posts/123456")
-    assert not _is_image_gallery_url("tiktok", "https://www.tiktok.com/@creator/video/123456")
+    assert _is_image_gallery_url("facebook", "https://www.facebook.com/user/photo.php?fbid=123456")
+    assert not _is_image_gallery_url("instagram", "https://www.instagram.com/p/ABC123/")
+    assert not _is_image_gallery_url("x", "https://x.com/user/status/123456")
+    assert not _is_image_gallery_url("facebook", "https://www.facebook.com/user/posts/123456")
+    assert _can_fallback_to_gallery("instagram", "https://www.instagram.com/p/ABC123/")
+    assert _can_fallback_to_gallery("x", "https://x.com/user/status/123456")
+    assert _can_fallback_to_gallery("facebook", "https://www.facebook.com/user/posts/123456")
+    assert not _can_fallback_to_gallery("tiktok", "https://www.tiktok.com/@creator/video/123456")
     assert not _is_image_gallery_url("youtube", "https://youtu.be/123456")
 
 
