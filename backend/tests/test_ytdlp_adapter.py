@@ -96,6 +96,7 @@ def test_extractor_is_bound_to_configured_platform(monkeypatch):
         def __init__(self, options):
             assert options["ignoreconfig"] is True
             assert options["noplaylist"] is True
+            assert options["js_runtimes"] == {"node": {}}
 
         def __enter__(self):
             return self
@@ -193,6 +194,7 @@ def test_download_uses_exact_verified_selector_and_merges_without_reencoding(mon
     assert command[command.index("--merge-output-format") + 1] == "mp4"
     assert "--ignore-config" in command
     assert "--no-playlist" in command
+    assert command[command.index("--js-runtimes") + 1] == "node"
     assert "--progress" in command
     assert "--progress-template" in command
     assert progress == [37, 39]
