@@ -1,4 +1,4 @@
-"""yt-dlp-backed extraction for explicitly enabled, authorized public videos.
+"""Authorized media extraction: yt-dlp for video streams, gallery-dl for post galleries.
 
 No browser cookies, credentials, proxy rotation, geo bypass, or anti-bot bypass
 are accepted. Provider availability remains an explicit deployment decision.
