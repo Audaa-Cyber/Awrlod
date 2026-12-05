@@ -353,6 +353,9 @@ def test_gallery_download_renders_images_as_mp4_when_no_sound(monkeypatch, tmp_p
 
     async def fake_exec(*command, **kwargs):
         commands.append(list(command))
+        if command[0] == "ffmpeg":
+            concat_path = Path(command[command.index("-i") + 1])
+            commands.append(["concat-content", concat_path.read_text()])
         return FakeProcess(list(command))
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
@@ -373,6 +376,6 @@ def test_gallery_download_renders_images_as_mp4_when_no_sound(monkeypatch, tmp_p
     assert any("gallery_dl" in command for command in commands)
     ffmpeg_command = next(command for command in commands if command[0] == "ffmpeg")
     assert "-an" in ffmpeg_command
-    concat_file = Path(ffmpeg_command[ffmpeg_command.index("-i") + 1])
-    assert "duration 3.0000" in concat_file.read_text()
+    concat_content = next(command[1] for command in commands if command[0] == "concat-content")
+    assert "duration 3.0000" in concat_content
 
