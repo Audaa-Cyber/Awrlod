@@ -266,6 +266,7 @@ def test_tiktok_photo_audio_is_downloaded_and_muxed_into_slideshow(monkeypatch, 
     assert "-map" in ffmpeg_command
     assert "1:a:0" in ffmpeg_command
     assert "-shortest" in ffmpeg_command
+    assert ffmpeg_command[ffmpeg_command.index("-f") + 1] == "mp4"
 
 
 def test_platform_registration_requires_explicit_allowlist(monkeypatch):
@@ -376,6 +377,7 @@ def test_gallery_download_renders_images_as_mp4_when_no_sound(monkeypatch, tmp_p
     assert any("gallery_dl" in command for command in commands)
     ffmpeg_command = next(command for command in commands if command[0] == "ffmpeg")
     assert "-an" in ffmpeg_command
+    assert ffmpeg_command[ffmpeg_command.index("-f") + 1] == "mp4"
     concat_content = next(command[1] for command in commands if command[0] == "concat-content")
     assert "duration 3.0000" in concat_content
 
