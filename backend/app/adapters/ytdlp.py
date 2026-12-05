@@ -578,7 +578,7 @@ class YtDlpAdapter(PlatformAdapter):
         max_seconds: int,
         progress_callback: Callable[[int], Awaitable[None]] | None = None,
     ) -> tuple[int, str, str]:
-        """Render gallery images into one MP4, merging TikTok photo-post audio when available."""
+        """Render gallery images into one MP4 and merge an attached soundtrack when exposed by the platform."""
         workdir = Path(tempfile.mkdtemp(prefix=f"{target.stem}-gallery-", dir=target.parent))
         output_dir = workdir / "files"
         output_dir.mkdir(mode=0o700)
@@ -641,47 +641,62 @@ class YtDlpAdapter(PlatformAdapter):
 
             audio_path: Path | None = None
             audio_duration: float | None = None
-            if self.platform_id == "tiktok":
-                parsed = urlsplit(canonical_url)
-                photo_path = re.sub(r"/photo/(\d+)", r"/video/\1", parsed.path, count=1)
-                audio_url = parsed._replace(path=photo_path).geturl()
+
+            # Probe the canonical post on every supported platform. Some
+            # extractors expose photo-post sound only through a companion URL.
+            parsed = urlsplit(canonical_url)
+            audio_urls = [canonical_url]
+            if self.platform_id == "tiktok" and "/photo/" in parsed.path:
+                companion_path = re.sub(r"/photo/(\\d+)", r"/video/\\1", parsed.path, count=1)
+                companion_url = parsed._replace(path=companion_path).geturl()
+                if companion_url not in audio_urls:
+                    audio_urls.insert(0, companion_url)
+
+            audio_url: str | None = None
+            audio_formats: list[dict[str, Any]] = []
+            audio_info: dict[str, Any] = {}
+            for candidate_url in audio_urls:
                 try:
-                    audio_info = await self._get_info(audio_url)
-                    audio_formats = [
-                        item for item in audio_info.get("formats", [])
-                        if isinstance(item, dict)
-                        and item.get("vcodec") == "none"
-                        and item.get("acodec") not in (None, "none")
-                        and not item.get("has_drm")
-                    ]
-                    if audio_formats:
-                        audio_duration = _number(audio_info.get("duration"))
-                        audio_template = str(workdir / "sound.%(ext)s")
-                        audio_command = [
-                            sys.executable, "-m", "yt_dlp",
-                            "--ignore-config", "--no-playlist", "--no-warnings",
-                            "--no-cache-dir", "--no-overwrites", "--no-continue",
-                            "--socket-timeout", "12", "--retries", "1",
-                            "--fragment-retries", "1", "--js-runtimes", "node",
-                            "--format", "bestaudio",
-                            "--max-filesize", str(max_bytes - total),
-                            "--output", audio_template, audio_url,
-                        ]
-                        await run_command(audio_command, max_seconds)
-                        audio_files = [
-                            path for path in workdir.glob("sound.*")
-                            if path.is_file() and not path.is_symlink()
-                        ]
-                        if audio_files:
-                            audio_path = audio_files[0]
-                            total += audio_path.stat().st_size
-                            if total > max_bytes:
-                                raise ValueError("media_file_too_large")
-                except ValueError:
-                    raise
+                    candidate_info = await self._get_info(candidate_url)
                 except Exception:
-                    # Some photo posts have no downloadable sound track.
-                    audio_path = None
+                    continue
+                candidate_formats = [
+                    item for item in candidate_info.get("formats", [])
+                    if isinstance(item, dict)
+                    and item.get("vcodec") == "none"
+                    and item.get("acodec") not in (None, "none")
+                    and not item.get("has_drm")
+                ]
+                if candidate_formats:
+                    audio_url = candidate_url
+                    audio_info = candidate_info
+                    audio_formats = candidate_formats
+                    break
+
+            if audio_url and audio_formats:
+                audio_duration = _number(audio_info.get("duration"))
+                audio_template = str(workdir / "sound.%(ext)s")
+                audio_command = [
+                    sys.executable, "-m", "yt_dlp",
+                    "--ignore-config", "--no-playlist", "--no-warnings",
+                    "--no-cache-dir", "--no-overwrites", "--no-continue",
+                    "--socket-timeout", "12", "--retries", "1",
+                    "--fragment-retries", "1", "--js-runtimes", "node",
+                    "--format", "bestaudio",
+                    "--max-filesize", str(max(1, max_bytes - total)),
+                    "--output", audio_template, audio_url,
+                ]
+                await run_command(audio_command, max_seconds)
+                audio_files = [
+                    path for path in workdir.glob("sound.*")
+                    if path.is_file() and not path.is_symlink()
+                ]
+                if not audio_files:
+                    raise ValueError("soundtrack_download_failed")
+                audio_path = audio_files[0]
+                total += audio_path.stat().st_size
+                if total > max_bytes:
+                    raise ValueError("media_file_too_large")
 
             ffmpeg = _ffmpeg_binary()
             if not ffmpeg:
