@@ -292,7 +292,7 @@ export default function Home() {
   }
 
   async function startBulkDownload() {
-    if (!bulkItems.length || bulkItems.some((item) => !item.selectedFormatId)) { setBulkError("Choose a quality for every video first."); return; }
+    if (!bulkItems.length || bulkItems.some((item) => !item.selectedFormatId)) { setBulkError("Choose a download option for every item first."); return; }
     setBulkError(""); setDownloadJob(null);
     try {
       const response = await fetch("/api/bulk-downloads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: bulkItems.map((item) => ({ url: item.url, format_id: item.selectedFormatId })) }) });
@@ -335,11 +335,11 @@ export default function Home() {
       <div className="page-content" id="top">
         <section className="hero" id="download" aria-labelledby="hero-title">
           <div className="hero-copy-block">
-            <h1 id="hero-title">Download Videos<br /><span>in Seconds.</span></h1>
-            <p className="hero-description">Paste a link or add up to eight videos. Choose the available quality for each one.</p>
+            <h1 id="hero-title">Download Media<br /><span>in Seconds.</span></h1>
+            <p className="hero-description">Paste a link or add up to eight media posts. Choose an available download for each one.</p>
           </div>
-          <section className="download-tool" aria-label="Video link checker">
-            <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single video</button><button type="button" className={bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk</button></div>
+          <section className="download-tool" aria-label="Media link downloader">
+            <div className="download-mode-switch"><button type="button" className={!bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(false); setBulkError(""); }}>Single link</button><button type="button" className={bulkMode ? "is-active" : ""} disabled={downloadJobActive} onClick={() => { setBulkMode(true); setBulkError(""); }}>Bulk</button></div>
             {!bulkMode && <form className={"url-form " + (result === "invalid" ? "form-invalid" : "")} onSubmit={(event) => { event.preventDefault(); void searchLink(); }}>
               <Link2 className="url-leading-icon" size={19} aria-hidden="true" />
               <label className="sr-only" htmlFor="video-url">Video link</label>
@@ -394,9 +394,9 @@ export default function Home() {
                     <div className="bulk-item-heading"><strong>{item.metadata.title}</strong><button type="button" onClick={() => setBulkItems((current) => current.filter((entry) => entry.key !== item.key))} disabled={bulkJobActive}>Remove</button></div>
                     <span>{platforms.find((entry) => entry.id === item.metadata.platform)?.name || item.metadata.platform} · {formatDuration(item.metadata.duration_seconds)}</span>
                     {downloadJob && (downloadJob.status === "queued" || downloadJob.status === "processing") && <small className="bulk-item-progress">Processing{(downloadJob.progress_items?.[index] || 0) > 0 ? " · " + downloadJob.progress_items?.[index] + "%" : ""}</small>}
-                    <label htmlFor={"bulk-format-" + index}>Download quality</label>
+                    <label htmlFor={"bulk-format-" + index}>Download option</label>
                     <select id={"bulk-format-" + index} value={item.selectedFormatId || ""} disabled={bulkJobActive} onChange={(event) => setBulkItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, selectedFormatId: event.target.value } : entry))}>
-                      {item.formats.map((format) => <option key={format.format_id} value={format.format_id}>{format.has_video && format.height ? format.height + "p" : "Audio"} · {format.container.toUpperCase()} · {format.has_audio ? "Audio included" : "Video only"} · {formatFileSize(format.file_size_bytes)}</option>)}
+                      {item.formats.map((format) => <option key={format.format_id} value={format.format_id}>{!format.has_video && !format.has_audio ? "Photos" : format.has_video && format.height ? format.height + "p" : format.has_video ? "Video" : "Audio"} · {format.container.toUpperCase()} · {!format.has_video && !format.has_audio ? "Image collection" : format.has_audio ? "Audio included" : "Video only"} · {formatFileSize(format.file_size_bytes)}</option>)}
                     </select>
                   </div>
                 </article>)}
@@ -429,8 +429,8 @@ export default function Home() {
                       onClick={() => { setSelectedFormatId(item.format_id); setDownloadError(""); }}
                       aria-pressed={selectedFormatId === item.format_id}
                     >
-                      <strong>{item.has_video && item.height ? item.height + "p" : item.has_video ? "Video" : "Audio"}</strong>
-                      <span>{item.container.toUpperCase()} · {item.has_audio ? "Audio included" : "Video only"} · {formatFileSize(item.file_size_bytes)}</span>
+                      <strong>{!item.has_video && !item.has_audio ? "Photos" : item.has_video && item.height ? item.height + "p" : item.has_video ? "Video" : "Audio"}</strong>
+                      <span>{item.container.toUpperCase()} · {!item.has_video && !item.has_audio ? "Image collection" : item.has_audio ? "Audio included" : "Video only"} · {formatFileSize(item.file_size_bytes)}</span>
                     </button>)}
                     {searchData.formats.length === 0 && <span>No formats are currently available from this source.</span>}
                   </div>
@@ -470,7 +470,7 @@ export default function Home() {
         <section className="content-section" id="how-it-works">
           <div className="section-heading"><div><span className="section-kicker">HOW IT WORKS</span><h2>Three steps. That’s it.</h2></div><p></p></div>
           <div className="steps-grid">
-            <article className="step"><span className="step-number">01</span><div><h3>Copy a video link</h3><p>Copy the video’s link using the platform’s Share option.</p></div></article>
+            <article className="step"><span className="step-number">01</span><div><h3>Copy a media link</h3><p>Copy the video’s link using the platform’s Share option.</p></div></article>
             <article className="step"><span className="step-number">02</span><div><h3>Select its platform</h3><p>Choose the platform the video comes from, then select Search.</p></div></article>
             <article className="step"><span className="step-number">03</span><div><h3>See whether it’s available</h3><p>Choose an available quality and download. Add up to eight links to receive one ZIP file.</p></div></article>
           </div>
@@ -479,8 +479,8 @@ export default function Home() {
         <section className="content-section" id="formats">
           <div className="section-heading"><div><span className="section-kicker">FORMATS & QUALITY</span><h2>Choose from what’s really there.</h2></div><p></p></div>
           <div className="format-grid">
-            <article className="format-item"><span className="format-label">VIDEO QUALITY</span><h3>Available resolutions</h3><p>Available resolutions depend on the video. Only qualities actually provided by the source should be offered.</p></article>
-            <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Available file formats will be shown before you download. A video won&apos;t be advertised in a quality it doesn&apos;t have.</p></article>
+            <article className="format-item"><span className="format-label">VIDEO QUALITY</span><h3>Videos and photo posts</h3><p>Choose a video resolution or download a photo post as an image collection.</p></article>
+            <article className="format-item"><span className="format-label">FILE FORMAT</span><h3>Clear format choices</h3><p>Videos keep their available formats. Photo posts are delivered together in a ZIP archive.</p></article>
             <article className="format-item"><span className="format-label">MEDIA PROCESSING</span><h3>Keep the original quality</h3><p>When a source provides separate audio and video, Awrlod can combine them while preserving the available quality.</p></article>
           </div>
         </section>
