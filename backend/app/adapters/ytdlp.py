@@ -17,7 +17,9 @@ import sys
 import tempfile
 import time
 import warnings
+import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Any, Awaitable, Callable
 
 from app.adapters.base import DownloadAsset, MediaFormat, PlatformAdapter, VideoMetadata
@@ -72,6 +74,44 @@ def _ffmpeg_binary() -> str | None:
     except (ImportError, OSError, RuntimeError):
         pass
     return None
+
+
+def _is_image_gallery_url(platform_id: str, url: str) -> bool:
+    """Recognize post URL shapes that need gallery-dl rather than yt-dlp."""
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    path = parsed.path.lower()
+    if platform_id == "tiktok":
+        return host in {"tiktok.com", "m.tiktok.com"} and "/photo/" in path
+    if platform_id == "instagram":
+        return host in {"instagram.com"} and (path.startswith("/p/") or path.startswith("/tv/"))
+    if platform_id == "x":
+        return host in {"x.com", "twitter.com"} and bool(re.search(r"/status/\\d+", path))
+    if platform_id == "facebook":
+        return host in {"facebook.com", "m.facebook.com", "fb.watch"} and (
+            "/photo" in path or "/photos/" in path or "/posts/" in path
+        )
+    return False
+
+
+def _gallery_source_id(url: str) -> str:
+    parts = [part for part in urlsplit(url).path.split("/") if part]
+    return re.sub(r"[^A-Za-z0-9._-]", "", parts[-1] if parts else "post")[:256] or "post"
+
+
+def _gallery_format() -> MediaFormat:
+    return MediaFormat(
+        format_id=_format_token("gallery", None),
+        container="zip",
+        video_codec=None,
+        audio_codec=None,
+        width=None,
+        height=None,
+        bitrate_kbps=None,
+        file_size_bytes=None,
+        has_video=False,
+        has_audio=False,
+    )
 
 
 def _format_token(video_id: str, audio_id: str | None) -> str:
@@ -279,6 +319,18 @@ class YtDlpAdapter(PlatformAdapter):
         return result
 
     async def get_metadata(self, canonical_url: str) -> VideoMetadata:
+        if _is_image_gallery_url(self.platform_id, canonical_url):
+            parsed = urlsplit(canonical_url)
+            creator_match = re.search(r"/@([^/]+)/", parsed.path)
+            creator = creator_match.group(1) if creator_match else None
+            return VideoMetadata(
+                platform=self.platform_id,
+                source_id=_gallery_source_id(canonical_url),
+                title=f"{self.platform_id.upper()} media post",
+                thumbnail_url=None,
+                duration_seconds=None,
+                creator_name=creator,
+            )
         info = await self._get_info(canonical_url)
         source_id = str(info.get("id") or "")
         title = str(info.get("title") or "").strip()
@@ -323,6 +375,8 @@ class YtDlpAdapter(PlatformAdapter):
         )
 
     async def get_formats(self, canonical_url: str) -> list[MediaFormat]:
+        if _is_image_gallery_url(self.platform_id, canonical_url):
+            return [_gallery_format()]
         info = await self._get_info(canonical_url)
         return [item[0] for item in self._build_formats(info)]
 
@@ -340,6 +394,12 @@ class YtDlpAdapter(PlatformAdapter):
         max_seconds: int,
         progress_callback: Callable[[int], Awaitable[None]] | None = None,
     ) -> tuple[int, str, str]:
+        if _is_image_gallery_url(self.platform_id, canonical_url):
+            if format_id != _gallery_format().format_id:
+                raise ValueError("format_no_longer_available")
+            return await self._download_gallery_to_file(
+                canonical_url, target, max_bytes, max_seconds, progress_callback
+            )
         info = await self._get_info(canonical_url)
         choices = self._build_formats(info)
         selected = next((item for item in choices if item[0].format_id == format_id), None)
@@ -498,6 +558,98 @@ class YtDlpAdapter(PlatformAdapter):
             )
             output.replace(target)
             return size, content_type, filename
+        finally:
+            if process is not None and process.returncode is None:
+                if os.name != "nt":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    process.kill()
+                await process.communicate()
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    async def _download_gallery_to_file(
+        self,
+        canonical_url: str,
+        target: Path,
+        max_bytes: int,
+        max_seconds: int,
+        progress_callback: Callable[[int], Awaitable[None]] | None = None,
+    ) -> tuple[int, str, str]:
+        """Download a post's images/media with gallery-dl and package them as ZIP."""
+        workdir = Path(tempfile.mkdtemp(prefix=f"{target.stem}-gallery-", dir=target.parent))
+        output_dir = workdir / "files"
+        output_dir.mkdir(mode=0o700)
+        command = [
+            sys.executable, "-m", "gallery_dl",
+            "--no-input",
+            "--destination", str(output_dir),
+            "--filename", "{num:>03}.{extension}",
+            "--restrict-filenames", "ascii",
+            canonical_url,
+        ]
+        environment = os.environ.copy()
+        for key in (
+            "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT",
+            "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+            "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+        ):
+            environment.pop(key, None)
+        environment["PYTHONNOUSERSITE"] = "1"
+        environment["HOME"] = str(workdir)
+        environment["XDG_CONFIG_HOME"] = str(workdir / "config")
+        process = None
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *command,
+                cwd=str(workdir),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+                env=environment,
+                start_new_session=(os.name != "nt"),
+            )
+            try:
+                await asyncio.wait_for(process.wait(), timeout=max_seconds)
+            except TimeoutError as exc:
+                if os.name != "nt":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    process.kill()
+                await process.communicate()
+                raise ValueError("download_timed_out") from exc
+            if process.returncode != 0:
+                raise ValueError("gallery_download_failed")
+
+            files = [
+                path for path in output_dir.rglob("*")
+                if path.is_file() and not path.is_symlink()
+            ]
+            if not files or len(files) > 100:
+                raise ValueError("gallery_output_invalid")
+            total = 0
+            for path in files:
+                total += path.stat().st_size
+                if total > max_bytes:
+                    raise ValueError("media_file_too_large")
+            if total <= 0:
+                raise ValueError("empty_media_file")
+
+            with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
+                for index, path in enumerate(files, start=1):
+                    extension = re.sub(r"[^A-Za-z0-9]", "", path.suffix.lower())[:10] or ".bin"
+                    archive.write(path, arcname=f"image-{index:03d}{extension}")
+            archive_size = target.stat().st_size
+            if archive_size <= 0 or archive_size > max_bytes:
+                target.unlink(missing_ok=True)
+                raise ValueError("media_file_too_large")
+            if progress_callback is not None:
+                await progress_callback(99)
+            return archive_size, "application/zip", f"{_gallery_source_id(canonical_url)}-media.zip"
         finally:
             if process is not None and process.returncode is None:
                 if os.name != "nt":
