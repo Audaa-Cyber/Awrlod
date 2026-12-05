@@ -89,24 +89,6 @@ def _is_image_gallery_url(platform_id: str, url: str) -> bool:
     return False
 
 
-def _can_fallback_to_gallery(platform_id: str, url: str) -> bool:
-    """Allow photo-only post fallback without misrouting video posts."""
-    parsed = urlsplit(url)
-    host = (parsed.hostname or "").lower().removeprefix("www.")
-    path = parsed.path.lower()
-    if platform_id == "instagram":
-        return host == "instagram.com" and (
-            path.startswith("/p/") or path.startswith("/reel/") or path.startswith("/tv/")
-        )
-    if platform_id == "x":
-        return host in {"x.com", "twitter.com"} and bool(re.search(r"/status/\d+", path))
-    if platform_id == "facebook":
-        return host in {"facebook.com", "m.facebook.com"} and (
-            "/posts/" in path or "/permalink.php" in path or "/photo" in path or "/photos/" in path
-        )
-    return False
-
-
 def _gallery_metadata(platform_id: str, url: str) -> VideoMetadata:
     parsed = urlsplit(url)
     creator_match = re.search(r"/@([^/]+)/", parsed.path)
@@ -347,12 +329,7 @@ class YtDlpAdapter(PlatformAdapter):
     async def get_metadata(self, canonical_url: str) -> VideoMetadata:
         if _is_image_gallery_url(self.platform_id, canonical_url):
             return _gallery_metadata(self.platform_id, canonical_url)
-        try:
-            info = await self._get_info(canonical_url)
-        except Exception:
-            if _can_fallback_to_gallery(self.platform_id, canonical_url):
-                return _gallery_metadata(self.platform_id, canonical_url)
-            raise
+        info = await self._get_info(canonical_url)
         source_id = str(info.get("id") or "")
         title = str(info.get("title") or "").strip()
         if not source_id or not title:
@@ -398,16 +375,8 @@ class YtDlpAdapter(PlatformAdapter):
     async def get_formats(self, canonical_url: str) -> list[MediaFormat]:
         if _is_image_gallery_url(self.platform_id, canonical_url):
             return [_gallery_format(self.platform_id)]
-        try:
-            info = await self._get_info(canonical_url)
-            formats = [item[0] for item in self._build_formats(info)]
-        except Exception:
-            if _can_fallback_to_gallery(self.platform_id, canonical_url):
-                return [_gallery_format(self.platform_id)]
-            raise
-        if not formats and _can_fallback_to_gallery(self.platform_id, canonical_url):
-            return [_gallery_format(self.platform_id)]
-        return formats
+        info = await self._get_info(canonical_url)
+        return [item[0] for item in self._build_formats(info)]
 
     async def create_download_asset(self, canonical_url: str, format_id: str) -> DownloadAsset:
         # yt-dlp downloads and merges into a private job file; it does not expose a
@@ -424,10 +393,7 @@ class YtDlpAdapter(PlatformAdapter):
         progress_callback: Callable[[int], Awaitable[None]] | None = None,
     ) -> tuple[int, str, str]:
         if format_id == _gallery_format().format_id:
-            if not (
-                _is_image_gallery_url(self.platform_id, canonical_url)
-                or _can_fallback_to_gallery(self.platform_id, canonical_url)
-            ):
+            if not _is_image_gallery_url(self.platform_id, canonical_url):
                 raise ValueError("format_no_longer_available")
             return await self._download_gallery_to_file(
                 canonical_url, target, max_bytes, max_seconds, progress_callback
