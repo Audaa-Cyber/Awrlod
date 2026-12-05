@@ -403,7 +403,7 @@ class YtDlpAdapter(PlatformAdapter):
             formats = [item[0] for item in self._build_formats(info)]
         except Exception:
             if _can_fallback_to_gallery(self.platform_id, canonical_url):
-                return [_gallery_format()]
+                return [_gallery_format(self.platform_id)]
             raise
         if not formats and _can_fallback_to_gallery(self.platform_id, canonical_url):
             return [_gallery_format()]
